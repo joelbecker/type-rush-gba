@@ -69,16 +69,18 @@ GLYPHS = {
 #.........
 """,
     'psychic': """
-..........
-...####...
-.##....##.
-#...##...#
-#..####..#
-#..####..#
-#...##...#
-.##....##.
-...####...
-..........
+............
+............
+....####....
+..##....##..
+.#...##...#.
+#...#.##...#
+#...####...#
+.#...##...#.
+..##....##..
+....####....
+............
+............
 """,
     'fighting': """
 ..........
@@ -129,16 +131,18 @@ GLYPHS = {
 ..........
 """,
     'dragon': """
-#...#...#.
-##..##..##
-.##..##..#
-.##..##..#
-..##..##..
-..##..##..
-...##..##.
-...##..##.
-....#...#.
-..........
+....#.......
+....#.......
+....####....
+....##.##...
+...#######..
+..#########.
+..#########.
+..##........
+..###.......
+##.###...##.
+.##.###.##..
+............
 """,
     'colorless': """
 ....##....
@@ -156,11 +160,19 @@ GLYPHS = {
 
 
 def glyph_mask(name):
+    """16x16 mask of the glyph inside a block. Glyphs are drawn either 10x10 (placed at 3,3) or
+    12x12, filling the block's whole interior (placed at 2,2)."""
     rows = [r for r in GLYPHS[name].strip('\n').split('\n')]
-    assert len(rows) == 10, name
+    n = len(rows)
+    assert n in (10, 12), name
     for r in rows:
-        assert len(r) == 10, (name, r)
-    return [[c == '#' for c in r] for r in rows]
+        assert len(r) == n, (name, r)
+    off = (16 - n) // 2
+    out = [[False] * 16 for _ in range(16)]
+    for y, r in enumerate(rows):
+        for x, c in enumerate(r):
+            out[y + off][x + off] = c == '#'
+    return out
 
 
 def lerp(a, b, t):
@@ -185,10 +197,10 @@ def block_roles(name, variant='normal'):
                 out[y][x] = 'shade'
             else:
                 out[y][x] = 'fill'
-    for gy in range(10):
-        for gx in range(10):
+    for gy in range(16):
+        for gx in range(16):
             if g[gy][gx]:
-                out[gy + 3][gx + 3] = 'glyph'
+                out[gy][gx] = 'glyph'
     return out
 
 

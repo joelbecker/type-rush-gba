@@ -68,16 +68,19 @@ GARBAGE_COLORS = {'rim': (0x3a, 0x2c, 0x4a), 'fill': (0x8c, 0x7c, 0xa4), 'light'
                   'shade': (0x64, 0x54, 0x7c), 'glyph': (0, 0, 0)}
 
 # palette bank layout (16 colours): 0 transparent, 1 black, 2..5 slot A (rim,fill,light,shade),
-# 6..9 slot B, 10 white, 11 the dashed border of resisted blocks (never tinted by the game, so it
-# shows on every type, dark ones included).
-ROLE_INDEX_A = {'rim': 2, 'fill': 3, 'light': 4, 'shade': 5, 'glyph': 1}
-ROLE_INDEX_B = {'rim': 6, 'fill': 7, 'light': 8, 'shade': 9, 'glyph': 1}
+# 6..9 slot B, 10 white, 11/12 slot A/B "dark" (bevel of the inverted, resisted blocks).
+ROLE_INDEX_A = {'rim': 2, 'fill': 3, 'light': 4, 'shade': 5, 'glyph': 1, 'dark': 11}
+ROLE_INDEX_B = {'rim': 6, 'fill': 7, 'light': 8, 'shade': 9, 'glyph': 1, 'dark': 12}
 FLASH_ROLE = {'rim': 'fill', 'fill': 'light', 'light': 'white', 'shade': 'fill', 'glyph': 'white'}
+# resisted blocks swap the scheme: the type's colour on black instead of black on the colour
+INVERT_ROLE = {'rim': 'fill', 'fill': 'black', 'light': 'dark', 'shade': 'dark', 'glyph': 'fill'}
 BANKS = 6
 DIM_BANK0 = 6
-DASH_INDEX = 11
-DASH_COLOR = (200, 200, 212)
-BLOCK_VARIANTS = 3   # normal, flash (clearing), resisted (dashed rim)
+BLOCK_VARIANTS = 3   # normal, flash (clearing), resisted (inverted)
+
+
+def dark_color(c):
+    return lerp(c['rim'], (0, 0, 0), 0.55)
 
 
 def bank_colors(bank, dim=False):
@@ -86,7 +89,7 @@ def bank_colors(bank, dim=False):
     ca = block_colors(a)
     cb = block_colors(b) if b else GARBAGE_COLORS
     cols = [TRANSPARENT, (0, 0, 0)] + [ca[r] for r in ('rim', 'fill', 'light', 'shade')] + \
-           [cb[r] for r in ('rim', 'fill', 'light', 'shade')] + [(255, 255, 255), DASH_COLOR]
+           [cb[r] for r in ('rim', 'fill', 'light', 'shade')] + [(255, 255, 255), dark_color(ca), dark_color(cb)]
     cols += [(0, 0, 0)] * (16 - len(cols))
     if dim:
         cols = [cols[0]] + [lerp(c, (14, 16, 40), 0.62) for c in cols[1:]]
@@ -96,7 +99,7 @@ def bank_colors(bank, dim=False):
 def gen_blocks():
     tiles = []  # list of 8x8 index grids
 
-    def add_block(roles, index_map, flash, dashed=False):
+    def add_block(roles, index_map, flash, inverted=False):
         grid = [[0] * 16 for _ in range(16)]
         for y in range(16):
             for x in range(16):
@@ -105,9 +108,9 @@ def gen_blocks():
                     continue
                 if flash:
                     r = FLASH_ROLE[r]
-                grid[y][x] = 10 if r == 'white' else index_map[r]
-                if dashed and r == 'rim' and (x + y) % 4 < 2:
-                    grid[y][x] = DASH_INDEX
+                if inverted:
+                    r = INVERT_ROLE[r]
+                grid[y][x] = 10 if r == 'white' else 1 if r == 'black' else index_map[r]
         for ty in range(2):
             for tx in range(2):
                 tiles.append([row[tx * 8:tx * 8 + 8] for row in grid[ty * 8:ty * 8 + 8]])
@@ -118,7 +121,7 @@ def gen_blocks():
         roles = block_roles(name)
         add_block(roles, imap, False)
         add_block(roles, imap, True)
-        add_block(roles, imap, False, dashed=True)
+        add_block(roles, imap, False, inverted=True)
 
     # garbage 9-slice (slot B of bank 5). Garbage pieces are drawn per 8x8 tile.
     def garbage_tile(kind, flash):
@@ -184,12 +187,15 @@ def gen_blocks():
 def gen_block_sprites():
     for t, name in enumerate(TYPES):
         cols = block_colors(name)
-        pal = [TRANSPARENT, (0, 0, 0), cols['rim'], cols['fill'], cols['light'], cols['shade'], (255, 255, 255)]
-        idx = {'glyph': 1, 'rim': 2, 'fill': 3, 'light': 4, 'shade': 5}
+        pal = [TRANSPARENT, (0, 0, 0), cols['rim'], cols['fill'], cols['light'], cols['shade'], (255, 255, 255),
+               dark_color(cols)]
+        idx = {'glyph': 1, 'black': 1, 'rim': 2, 'fill': 3, 'light': 4, 'shade': 5, 'dark': 7}
         roles = block_roles(name)
+        # frame 0: normal, frame 1: resisted (inverted, as on the board)
         pix = [[idx[r] if r else 0 for r in row] for row in roles]
-        write_bmp(os.path.join(GFX, 'blk_%s.bmp' % name), 16, 16, pix, [gba(c) for c in pal])
-        write_json(os.path.join(GFX, 'blk_%s.json' % name), {'type': 'sprite'})
+        pix += [[idx[INVERT_ROLE[r]] if r else 0 for r in row] for row in roles]
+        write_bmp(os.path.join(GFX, 'blk_%s.bmp' % name), 16, 32, pix, [gba(c) for c in pal])
+        write_json(os.path.join(GFX, 'blk_%s.json' % name), {'type': 'sprite', 'height': 16})
 
 
 
@@ -286,7 +292,7 @@ def gen_orbs():
     for t, name in enumerate(TYPES):
         cols = block_colors(name)
         # identical palette to blk_<type> so Butano shares one palette between them
-        pal = [TRANSPARENT, (0, 0, 0), cols['rim'], cols['fill'], cols['light'], cols['shade'], (255, 255, 255)]
+        pal = [TRANSPARENT, (0, 0, 0), cols['rim'], cols['fill'], cols['light'], cols['shade'], (255, 255, 255), dark_color(cols)]
         write_bmp(os.path.join(GFX, 'orb_%s.bmp' % name), 16, 96, frames_pix(), [gba(c) for c in pal])
         write_json(os.path.join(GFX, 'orb_%s.json' % name), {'type': 'sprite', 'height': 16})
 
@@ -302,13 +308,13 @@ def gen_emblems():
     from art_blocks import glyph_mask
     for t, name in enumerate(TYPES):
         cols = block_colors(name)
-        pal = [TRANSPARENT, (0, 0, 0), cols['rim'], cols['fill'], cols['light'], cols['shade'], (255, 255, 255)]
+        pal = [TRANSPARENT, (0, 0, 0), cols['rim'], cols['fill'], cols['light'], cols['shade'], (255, 255, 255), dark_color(cols)]
         g = glyph_mask(name)
         pix = [[0] * 16 for _ in range(16)]
-        for y in range(10):
-            for x in range(10):
+        for y in range(16):
+            for x in range(16):
                 if g[y][x]:
-                    pix[y + 3][x + 3] = 3
+                    pix[y][x] = 3
         out = [row[:] for row in pix]
         for y in range(16):
             for x in range(16):
@@ -845,12 +851,12 @@ MINI_GLYPHS = {
     'fire': ["..#...", "..##..", ".###.#", ".#####", ".##.##", "..###."],
     'water': ["..#...", "..##..", ".####.", "######", "######", ".####."],
     'lightning': ["...##.", "..##..", ".####.", "...##.", "..##..", ".##..."],
-    'psychic': [".####.", "#....#", "#.##.#", "#.##.#", "#....#", ".####."],
+    'psychic': ["......", ".####.", "#.##.#", "#.##.#", ".####.", "......"],
     'fighting': [".####.", "######", "######", "#####.", ".###..", ".###.."],
     'darkness': ["..###.", ".##...", "##....", "##....", ".##...", "..###."],
     'metal': [".####.", "##..##", "#....#", "#....#", "##..##", ".####."],
     'fairy': [".#..#.", "######", "######", ".####.", "..##..", "......"],
-    'dragon': ["#.....", "##....", "###..#", "######", ".####.", "..##.."],
+    'dragon': ["..#...", "..###.", ".#####", ".##...", "####.#", ".#.##."],
     'colorless': ["..##..", "..##..", "######", ".####.", ".#..#.", "#....#"],
 }
 

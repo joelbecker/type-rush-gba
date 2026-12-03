@@ -238,7 +238,8 @@ private:
 
     member& active() { return g_run.party[_active]; }
 
-    // resisted block types (not very effective on the enemy out now) get a dashed border
+    // resisted block types (not very effective on the enemy out now) are drawn inverted:
+    // their colour on black instead of black on their colour
     int _block_variant(int type) const
     {
         return type_effectiveness[type][species_of(_enemy_species).type] < 100 ? variant_resisted : 0;
@@ -782,11 +783,15 @@ void battle::_render_swaps()
                 int px = board_left + x * 16 + (c.swap_from * 16 * progress) / pz::board::swap_frames;
                 int py = 16 * (y - pz::board::hid + 1) - off;
 
-                if(! _swap_sprites[used] || _swap_types[used] != c.type)
+                // frame 1 of the block sprite is the inverted (resisted) look, as on the board
+                int frame = _block_variant(c.type) == variant_resisted ? 1 : 0;
+                int key = c.type * 2 + frame;
+
+                if(! _swap_sprites[used] || _swap_types[used] != key)
                 {
-                    _swap_sprites[used] = gen::block_sprites[c.type]->create_sprite(0, 0);
+                    _swap_sprites[used] = gen::block_sprites[c.type]->create_sprite(0, 0, frame);
                     _swap_sprites[used]->set_bg_priority(2);
-                    _swap_types[used] = c.type;
+                    _swap_types[used] = key;
                 }
 
                 _swap_sprites[used]->set_position(ui::tl(px, py, 16, 16));
@@ -1282,8 +1287,7 @@ namespace
 
 void battle::_update_palette()
 {
-    // super effective block types shimmer, resisted ones look washed out (and have a dashed
-    // border from their tiles, which also shows on dark types)
+    // super effective block types shimmer (resisted ones are told apart by their inverted tiles)
     if(_frame % 2)
     {
         return;
@@ -1303,7 +1307,7 @@ void battle::_update_palette()
     for(int t = 0; t < ptype::count; ++t)
     {
         int eff = type_effectiveness[t][enemy_type];
-        if(eff == 100)
+        if(eff <= 100)
         {
             continue;
         }
@@ -1316,18 +1320,9 @@ void battle::_update_palette()
             {
                 bn::color& c = colors[base + k];
 
-                if(eff > 100)
-                {
-                    // k: 0 rim, 1 fill, 2 light, 3 shade
-                    int amount = k == 2 ? 80 + (pulse * 3) / 5 : k == 1 ? (pulse * 2) / 5 : pulse / 5;
-                    c = mix(c, white, amount);
-                }
-                else
-                {
-                    int gray = (c.red() + c.green() + c.blue()) / 3;
-                    c = mix(c, bn::color(gray, gray, gray), 170);
-                    c = mix(c, bn::color(0, 0, 0), 60);
-                }
+                // k: 0 rim, 1 fill, 2 light, 3 shade
+                int amount = k == 2 ? 80 + (pulse * 3) / 5 : k == 1 ? (pulse * 2) / 5 : pulse / 5;
+                c = mix(c, white, amount);
             }
         }
     }
