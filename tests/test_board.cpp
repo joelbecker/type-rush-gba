@@ -207,6 +207,57 @@ static void test_topout()
     CHECK(topouts >= 1);
 }
 
+// garbage never lands with its top above the top visible row
+static int highest_garbage_row(const board& b)
+{
+    for(int y = 0; y < board::rows; ++y)
+        for(int x = 0; x < board::cols; ++x)
+            if(b.at(x, y).kind == cell_kind::garbage) return y;
+    return board::rows;
+}
+
+static void test_garbage_room_limit()
+{
+    // a tall stack: only 2 free visible rows above it
+    board b;
+    setup(b);
+    for(int y = board::hid + 2; y < board::rows; ++y)
+        for(int x = 0; x < board::cols; ++x)
+            b.debug_set(x, y, ((x + y) % 2) + 2 * ((y / 2) % 2));
+    b.queue_garbage(6, 4);
+    run(b, 120);
+    CHECK(b.pending_garbage() == 0);
+    CHECK(highest_garbage_row(b) >= board::hid);
+    int h = 0;
+    for(int y = 0; y < board::rows; ++y)
+        if(b.at(0, y).kind == cell_kind::garbage) ++h;
+    CHECK(h == 2);   // shortened from 4 to fit
+
+    // a full board: the drop waits
+    board c;
+    setup(c);
+    for(int y = board::hid; y < board::rows; ++y)
+        for(int x = 0; x < board::cols; ++x)
+            c.debug_set(x, y, ((x + y) % 2) + 2 * ((y / 2) % 2));
+    c.queue_garbage(3, 1);
+    run(c, 120);
+    CHECK(c.pending_garbage() == 1);
+    CHECK(highest_garbage_row(c) == board::rows);
+
+    // one open column region: a narrow piece goes there
+    board d;
+    setup(d);
+    for(int y = board::hid; y < board::rows; ++y)
+        for(int x = 0; x < board::cols; ++x)
+            if(x >= 3 || y >= board::hid + 4)
+                d.debug_set(x, y, ((x + y) % 2) + 2 * ((y / 2) % 2));
+    d.queue_garbage(3, 2);
+    run(d, 120);
+    CHECK(d.pending_garbage() == 0);
+    CHECK(d.at(0, board::hid + 3).kind == cell_kind::garbage);
+    CHECK(highest_garbage_row(d) >= board::hid);
+}
+
 static void test_spawn_distinct_cap()
 {
     // random play: board never exceeds max_distinct (+ active type allowance) on new rows
@@ -266,6 +317,7 @@ int main()
     test_gravity();
     test_garbage_break();
     test_topout();
+    test_garbage_room_limit();
     test_no_initial_matches();
     test_spawn_distinct_cap();
     printf(failures ? "%d FAILURES\n" : "all tests passed\n", failures);

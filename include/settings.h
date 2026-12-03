@@ -49,6 +49,15 @@ enum setting_id : int
     set_map_elite_from,
     // added later: kept at the end so saved settings still load
     set_garbage_colorless_weight,
+    set_evo_level_2,
+    set_evo_level_3,
+    set_start_party_slots,
+    set_party_slots_per_boss,
+    set_act_floor_step,
+    set_rise_max,
+    set_boss_levels,
+    set_elite_level_mult,
+    set_boss_level_mult,
     setting_count
 };
 

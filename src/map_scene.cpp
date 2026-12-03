@@ -20,6 +20,7 @@
 #include "bn_unique_ptr.h"
 #include "bn_vector.h"
 
+#include "gen_trainers.h"
 #include "ui.h"
 
 namespace
@@ -182,7 +183,8 @@ struct link
 class map_screen
 {
 public:
-    explicit map_screen(int selected_lane_hint)
+    map_screen(int selected_lane_hint, bool view_only) :
+        _view_only(view_only)
     {
         _next_floor = g_run.floor + 1;
         _compute_candidates();
@@ -227,7 +229,7 @@ public:
         bn::blending::set_transparency_alpha(1);
     }
 
-    // returns 0 while running, 1 = chosen, 2 = party screen, 3 = type chart
+    // returns 0 while running, 1 = chosen, 2 = party screen, 3 = type chart, 4 = closed (view only)
     int update()
     {
         ++_frame;
@@ -261,6 +263,16 @@ public:
         _pulse_palette();
         _position();
 
+        if(_view_only)
+        {
+            if(bn::keypad::b_pressed() || bn::keypad::select_pressed() || bn::keypad::start_pressed())
+            {
+                return 4;
+            }
+
+            return 0;
+        }
+
         if(bn::keypad::a_pressed())
         {
             return 1;
@@ -283,6 +295,7 @@ public:
     int selected_lane() const { return _candidates[_selected]; }
 
 private:
+    bool _view_only = false;
     int _next_floor = 0;
     int _candidates[map_lanes] = {};
     int _candidate_count = 0;
@@ -313,6 +326,7 @@ private:
 
     ui::text_line _header;
     ui::text_line _info;
+    bn::vector<bn::sprite_ptr, max_team> _info_chips;
     ui::text_line _controls;
     bn::vector<bn::sprite_ptr, max_party> _party_icons;
     ui::bar _party_bars[max_party];
@@ -655,19 +669,23 @@ private:
 
     void _create_hud()
     {
-        bn::string<48> h = "Floor ";
+        bn::string<48> h = "Act ";
+        h.append(bn::to_string<4>(g_run.act + 1));
+        h.append("  Floor ");
         h.append(bn::to_string<4>(_next_floor + 1));
-        h.append(" of ");
+        h.append("/");
         h.append(bn::to_string<4>(map_floors));
         _header.set(4, 2, h);
-        _controls.set(120, 150, "A go  ^v pick  L/R look  START party  SEL types",
+        _controls.set(120, 150, _view_only ? "^v look   L/R scroll   B back" :
+                                             "A go  START party  SEL types  L/R look",
                       ui::align::center);
 
         for(int i = 0; i < g_run.party_count; ++i)
         {
-            _party_icons.push_back(ui::block_icon(species_of(g_run.party[i].species).type, 156 + i * 21, 0));
+            int x = 222 - (g_run.party_count - 1 - i) * 17;
+            _party_icons.push_back(ui::block_icon(species_of(g_run.party[i].species).type, x, 0));
             _party_icons.back().set_bg_priority(0);
-            _party_bars[i].create(160 + i * 21, 15, 1);
+            _party_bars[i].create(x + 4, 15, 1);
             _party_bars[i].set(g_run.party[i].hp, member_max_hp(g_run.party[i]));
         }
     }
@@ -676,13 +694,33 @@ private:
     {
         const map_node& n = g_run.map[_next_floor][_candidates[_selected]];
         bn::string<64> line = kind_name(n.kind);
+        _info_chips.clear();
 
         if(n.kind == node_kind::battle || n.kind == node_kind::elite || n.kind == node_kind::boss)
         {
-            line.append(" - ");
-            line.append(type_names[n.enemy_type]);
-            line.append("  enemy Lv");
-            line.append(bn::to_string<4>(g_run.enemy_level(_next_floor, n.kind)));
+            // "ELITE  Ace Vex  Lv14" and a chip per creature of the trainer's team
+            if(n.trainer >= 0)
+            {
+                const gen::trainer_info& tr = gen::trainers[n.trainer];
+                line.append("  ");
+                line.append(tr.cls);
+                line.append(" ");
+                line.append(tr.names[n.trainer_name]);
+            }
+            line.append("  Lv");
+            line.append(bn::to_string<4>(g_run.enemy_level(g_run.depth(_next_floor), n.kind)));
+
+            int chips = n.team_size > 0 ? n.team_size : 1;
+            int width = ui::small_text().width(line) + 4 + chips * 10;
+            int x = 120 - width / 2;
+            _info.set(x, 138, line);
+
+            for(int i = 0; i < chips; ++i)
+            {
+                int type = n.team_size > 0 ? species_of(n.team[i]).type : n.enemy_type;
+                _info_chips.push_back(ui::mini_type_icon(type, x + width - chips * 10 + i * 10, 138));
+            }
+            return;
         }
 
         _info.set(120, 138, line, ui::align::center);
@@ -736,7 +774,7 @@ void map_scene_select(int& out_floor, int& out_lane)
 
         {
             // everything the map creates lives in this scope, so it is gone before other screens open
-            bn::unique_ptr<map_screen> screen(new map_screen(lane_hint));
+            bn::unique_ptr<map_screen> screen(new map_screen(lane_hint, false));
 
             while(action == 0)
             {
@@ -768,4 +806,20 @@ void map_scene_select(int& out_floor, int& out_lane)
             type_chart_scene();
         }
     }
+}
+
+void map_scene_view()
+{
+    ui::wait_frames(1);
+
+    {
+        bn::unique_ptr<map_screen> screen(new map_screen(-1, true));
+
+        while(screen->update() == 0)
+        {
+            bn::core::update();
+        }
+    }
+
+    bn::core::update();
 }

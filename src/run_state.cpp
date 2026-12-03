@@ -1,5 +1,6 @@
 #include "run_state.h"
 #include "settings.h"
+#include "gen_trainers.h"
 
 run_state g_run;
 
@@ -19,6 +20,41 @@ int member_atk(const member& m) { return stat_value(species_of(m.species).atk, m
 int member_def(const member& m) { return stat_value(species_of(m.species).def, m.level); }
 int member_spd(const member& m) { return stat_value(species_of(m.species).spd, m.level); }
 
+int team_size_for(node_kind kind)
+{
+    return kind == node_kind::boss ? 3 : kind == node_kind::elite ? 2 : kind == node_kind::battle ? 1 : 0;
+}
+
+int evolve_min_level(int target_species)
+{
+    int stage = species_of(target_species).stage;
+    return stage >= 3 ? S(set_evo_level_3) : S(set_evo_level_2);
+}
+
+evo_status evolve_status(const member& m, int option)
+{
+    const species_info& si = species_of(m.species);
+    int target = si.evo[option];
+
+    if(target < 0)
+    {
+        return si.stage > 1 ? evo_status::fully_evolved : evo_status::no_evolution;
+    }
+
+    int need = evolve_min_level(target);
+    if(need > 0 && m.level < need)
+    {
+        return evo_status::level_too_low;
+    }
+
+    return evo_status::ready;
+}
+
+bool can_evolve(const member& m)
+{
+    return evolve_status(m, 0) == evo_status::ready || evolve_status(m, 1) == evo_status::ready;
+}
+
 uint32_t run_state::rand()
 {
     uint32_t x = seed;
@@ -33,11 +69,25 @@ void run_state::reset(uint32_t new_seed)
 {
     *this = run_state();
     seed = new_seed ? new_seed : 0xBEEF1234u;
+    party_slots = S(set_start_party_slots);
     for(int i = 0; i < 8; ++i)
     {
         rand();
     }
+    start_act(0);
+}
+
+void run_state::start_act(int act_index)
+{
+    act = act_index;
+    floor = -1;
+    lane = 0;
     generate_map();
+}
+
+int run_state::depth(int floor_index) const
+{
+    return act * S(set_act_floor_step) + (floor_index < 0 ? 0 : floor_index);
 }
 
 void run_state::generate_map()
@@ -189,11 +239,71 @@ void run_state::generate_map()
             streak[f][l] = is_fight(n.kind) ? 0 : 1;
         }
     }
+
+    // trainers and their teams for every fight
+    for(int f = 0; f < map_floors; ++f)
+    {
+        for(int l = 0; l < map_lanes; ++l)
+        {
+            if(team_size_for(map[f][l].kind) > 0)
+            {
+                generate_trainer(map[f][l], f);
+            }
+        }
+    }
+}
+
+void run_state::generate_trainer(map_node& node, int floor_index)
+{
+    int size = team_size_for(node.kind);
+    int kind = node.kind == node_kind::boss ? 2 : node.kind == node_kind::elite ? 1 : 0;
+
+    // bosses: one warden per act, in order; others: a random trainer of the right kind
+    int candidates[gen::trainer_count];
+    int n = 0;
+    for(int t = 0; t < gen::trainer_count; ++t)
+    {
+        if(gen::trainers[t].kind == kind)
+        {
+            candidates[n++] = t;
+        }
+    }
+
+    int pick = kind == 2 ? (act < n ? act : n - 1) : rand_range(n);
+    node.trainer = int8_t(candidates[pick]);
+    node.trainer_name = int8_t(rand_range(gen::trainers[node.trainer].name_count));
+
+    // the team: the node's type first, then other distinct types
+    int types[max_team] = { node.enemy_type, -1, -1 };
+    for(int i = 1; i < size; ++i)
+    {
+        int t = rand_range(ptype::count);
+        for(int guard = 0; guard < 32; ++guard)
+        {
+            bool used = false;
+            for(int k = 0; k < i; ++k)
+            {
+                used = used || types[k] == t;
+            }
+            if(! used)
+            {
+                break;
+            }
+            t = rand_range(ptype::count);
+        }
+        types[i] = t;
+    }
+
+    node.team_size = int8_t(size);
+    for(int i = 0; i < max_team; ++i)
+    {
+        node.team[i] = int8_t(i < size ? pick_enemy_species(types[i], depth(floor_index), node.kind) : -1);
+    }
 }
 
 bool run_state::add_member(int species, int level)
 {
-    if(party_count >= max_party)
+    if(party_count >= party_slots || party_count >= max_party)
     {
         return false;
     }
@@ -277,31 +387,31 @@ void run_state::level_up_all(int levels)
     }
 }
 
-int run_state::enemy_level(int floor_index, node_kind kind) const
+int run_state::enemy_level(int depth_index, node_kind kind) const
 {
-    int level = 4 + (floor_index * S(set_enemy_level)) / 10;
+    int level = 4 + (depth_index * S(set_enemy_level)) / 10;
 
     if(kind == node_kind::elite)
     {
-        level += 3;
+        level = (level * S(set_elite_level_mult) + 50) / 100;
     }
     else if(kind == node_kind::boss)
     {
-        level += 5;
+        level = (level * S(set_boss_level_mult) + 50) / 100;
     }
 
-    return level;
+    return level < 1 ? 1 : level;
 }
 
-int run_state::max_distinct(int floor_index) const
+int run_state::max_distinct(int depth_index) const
 {
-    int types = S(set_types_start) + floor_index / S(set_types_floors);
+    int types = S(set_types_start) + depth_index / S(set_types_floors);
     if(types > S(set_types_max)) types = S(set_types_max);
     if(types > ptype::count) types = ptype::count;
     return types;
 }
 
-int run_state::pick_enemy_species(int type, int floor_index, node_kind kind)
+int run_state::pick_enemy_species(int type, int depth_index, node_kind kind)
 {
     int wanted_stage = 1;
 
@@ -309,11 +419,11 @@ int run_state::pick_enemy_species(int type, int floor_index, node_kind kind)
     {
         wanted_stage = 3;
     }
-    else if(floor_index >= 7 || kind == node_kind::elite)
+    else if(depth_index >= 7 || kind == node_kind::elite)
     {
-        wanted_stage = floor_index >= 8 ? 3 : 2;
+        wanted_stage = depth_index >= 8 ? 3 : 2;
     }
-    else if(floor_index >= 4)
+    else if(depth_index >= 4)
     {
         wanted_stage = 2;
     }

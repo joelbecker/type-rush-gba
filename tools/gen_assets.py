@@ -17,7 +17,8 @@ INC = os.path.join(ROOT, 'include')
 
 from art_blocks import TYPES, TYPE_COLORS, block_roles, block_colors, lerp  # noqa: E402
 from art_creatures import render, palette_for  # noqa: E402
-from roster import ROSTER  # noqa: E402
+from roster import ROSTER, LORE  # noqa: E402
+from art_trainers import TRAINERS, render_trainer, trainer_palette  # noqa: E402
 
 
 # ------------------------------------------------------------------ BMP writer
@@ -67,12 +68,16 @@ GARBAGE_COLORS = {'rim': (0x3a, 0x2c, 0x4a), 'fill': (0x8c, 0x7c, 0xa4), 'light'
                   'shade': (0x64, 0x54, 0x7c), 'glyph': (0, 0, 0)}
 
 # palette bank layout (16 colours): 0 transparent, 1 black, 2..5 slot A (rim,fill,light,shade),
-# 6..9 slot B, 10 white.
+# 6..9 slot B, 10 white, 11 the dashed border of resisted blocks (never tinted by the game, so it
+# shows on every type, dark ones included).
 ROLE_INDEX_A = {'rim': 2, 'fill': 3, 'light': 4, 'shade': 5, 'glyph': 1}
 ROLE_INDEX_B = {'rim': 6, 'fill': 7, 'light': 8, 'shade': 9, 'glyph': 1}
 FLASH_ROLE = {'rim': 'fill', 'fill': 'light', 'light': 'white', 'shade': 'fill', 'glyph': 'white'}
 BANKS = 6
 DIM_BANK0 = 6
+DASH_INDEX = 11
+DASH_COLOR = (200, 200, 212)
+BLOCK_VARIANTS = 3   # normal, flash (clearing), resisted (dashed rim)
 
 
 def bank_colors(bank, dim=False):
@@ -81,7 +86,7 @@ def bank_colors(bank, dim=False):
     ca = block_colors(a)
     cb = block_colors(b) if b else GARBAGE_COLORS
     cols = [TRANSPARENT, (0, 0, 0)] + [ca[r] for r in ('rim', 'fill', 'light', 'shade')] + \
-           [cb[r] for r in ('rim', 'fill', 'light', 'shade')] + [(255, 255, 255)]
+           [cb[r] for r in ('rim', 'fill', 'light', 'shade')] + [(255, 255, 255), DASH_COLOR]
     cols += [(0, 0, 0)] * (16 - len(cols))
     if dim:
         cols = [cols[0]] + [lerp(c, (14, 16, 40), 0.62) for c in cols[1:]]
@@ -91,7 +96,7 @@ def bank_colors(bank, dim=False):
 def gen_blocks():
     tiles = []  # list of 8x8 index grids
 
-    def add_block(roles, index_map, flash):
+    def add_block(roles, index_map, flash, dashed=False):
         grid = [[0] * 16 for _ in range(16)]
         for y in range(16):
             for x in range(16):
@@ -101,6 +106,8 @@ def gen_blocks():
                 if flash:
                     r = FLASH_ROLE[r]
                 grid[y][x] = 10 if r == 'white' else index_map[r]
+                if dashed and r == 'rim' and (x + y) % 4 < 2:
+                    grid[y][x] = DASH_INDEX
         for ty in range(2):
             for tx in range(2):
                 tiles.append([row[tx * 8:tx * 8 + 8] for row in grid[ty * 8:ty * 8 + 8]])
@@ -111,6 +118,7 @@ def gen_blocks():
         roles = block_roles(name)
         add_block(roles, imap, False)
         add_block(roles, imap, True)
+        add_block(roles, imap, False, dashed=True)
 
     # garbage 9-slice (slot B of bank 5). Garbage pieces are drawn per 8x8 tile.
     def garbage_tile(kind, flash):
@@ -351,6 +359,49 @@ def gen_creatures():
                 pix.append(list(row))
         write_bmp(os.path.join(GFX, 'cr_%s.bmp' % sp['key']), 64, 64 * len(frames), pix, pal)
         write_json(os.path.join(GFX, 'cr_%s.json' % sp['key']), {'type': 'sprite', 'height': 64})
+
+
+# ------------------------------------------------------------------ trainers
+
+def gen_trainers():
+    for t in TRAINERS:
+        frames = render_trainer(t)
+        pal_roles = trainer_palette(t)
+
+        def used():
+            out = []
+            for fr in frames:
+                for row in fr:
+                    for r in row:
+                        if r and r not in out:
+                            out.append(r)
+            return out
+
+        # 15 colours at most: drop the least important shades until it fits
+        merge = ['mouth', 'gem', 'legs_l', 'pack_l', 'hood_l', 'hair_l', 'cape_l', 'hat_l', 'pack_d', 'legs_d',
+                 'hood_d', 'hat_d', 'skin_d', 'top_l', 'hair_d']
+        roles_used = used()
+        for m in merge:
+            if len(roles_used) <= 15:
+                break
+            if m in roles_used:
+                to = {'mouth': 'skin_d', 'gem': 'accent', 'skin_d': 'skin'}.get(m, m[:-2])
+                frames = [[[to if r == m else r for r in row] for row in fr] for fr in frames]
+                roles_used = used()
+        assert len(roles_used) <= 15, (t['key'], roles_used)
+        pal = [TRANSPARENT] + [gba(pal_roles[r]) for r in roles_used]
+        index = {r: i + 1 for i, r in enumerate(roles_used)}
+        pix = []
+        for fr in frames:
+            for y in range(32):
+                row = []
+                for x in range(32):
+                    v = index[fr[y][x]] if fr[y][x] else 0
+                    row += [v, v]
+                pix.append(row)
+                pix.append(list(row))
+        write_bmp(os.path.join(GFX, 'tr_%s.bmp' % t['key']), 64, 64 * len(frames), pix, pal)
+        write_json(os.path.join(GFX, 'tr_%s.json' % t['key']), {'type': 'sprite', 'height': 64})
 
 
 # ------------------------------------------------------------------ UI sprites
@@ -760,6 +811,45 @@ def gen_icons():
     write_json(os.path.join(GFX, 'icons.json'), {'type': 'sprite', 'height': 16})
 
 
+# ------------------------------------------------------------------ mini type icons (8x8)
+
+MINI_GLYPHS = {
+    'grass': ["....##", "..####", ".####.", ".###..", "#.#...", "#....."],
+    'fire': ["..#...", "..##..", ".###.#", ".#####", ".##.##", "..###."],
+    'water': ["..#...", "..##..", ".####.", "######", "######", ".####."],
+    'lightning': ["...##.", "..##..", ".####.", "...##.", "..##..", ".##..."],
+    'psychic': [".####.", "#....#", "#.##.#", "#.##.#", "#....#", ".####."],
+    'fighting': [".####.", "######", "######", "#####.", ".###..", ".###.."],
+    'darkness': ["..###.", ".##...", "##....", "##....", ".##...", "..###."],
+    'metal': [".####.", "##..##", "#....#", "#....#", "##..##", ".####."],
+    'fairy': [".#..#.", "######", "######", ".####.", "..##..", "......"],
+    'dragon': ["#.....", "##....", "###..#", "######", ".####.", "..##.."],
+    'colorless': ["..##..", "..##..", "######", ".####.", ".#..#.", "#....#"],
+}
+
+
+def gen_mini_types():
+    """8x8 type chips (one frame per type, one shared palette) for compact matchup rows:
+    the type's glyph in its colour on a dark rounded tile."""
+    pal = [TRANSPARENT, (10, 10, 20), (90, 94, 120)] + [TYPE_COLORS[t][1] for t in TYPES]
+    pix = []
+    for t, name in enumerate(TYPES):
+        rows = MINI_GLYPHS[name]
+        grid = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            for x in range(8):
+                corner = x in (0, 7) and y in (0, 7)
+                edge = x in (0, 7) or y in (0, 7)
+                grid[y][x] = 0 if corner else 2 if edge else 1
+        for gy in range(6):
+            for gx in range(6):
+                if rows[gy][gx] == '#':
+                    grid[gy + 1][gx + 1] = 3 + t
+        pix += grid
+    write_bmp(os.path.join(GFX, 'mini_types.bmp'), 8, 8 * len(TYPES), pix, [gba(c) for c in pal])
+    write_json(os.path.join(GFX, 'mini_types.json'), {'type': 'sprite', 'height': 8})
+
+
 # ------------------------------------------------------------------ backdrops
 
 def gen_backdrop():
@@ -829,9 +919,10 @@ def gen_headers(tile_count):
     for sp in ROSTER:
         evo = [kidx[e] for e in sp['evo']] + [-1] * (2 - len(sp['evo']))
         hp, atk, df, spd = sp['stats']
-        lines.append('        { "%s", ptype::%s, %d, %d, %d, %d, %d, { %d, %d }, %s },' % (
+        lines.append('        { "%s", ptype::%s, %d, %d, %d, %d, %d, { %d, %d }, %s,' % (
             sp['name'], sp['type'], hp, atk, df, spd, sp['stage'], evo[0], evo[1],
             'true' if sp.get('starter') else 'false'))
+        lines.append('          "%s" },' % LORE[sp['key']].replace('"', '\\"'))
     lines.append('    };')
     lines += ['', '}', '', '#endif', '']
     with open(os.path.join(INC, 'gen_roster.h'), 'w') as f:
@@ -846,6 +937,8 @@ def gen_headers(tile_count):
         lines.append('#include "bn_sprite_items_orb_%s.h"' % t)
         lines.append('#include "bn_sprite_items_emb_%s.h"' % t)
     lines.append('#include "bn_sprite_items_orb_garbage.h"')
+    for t in TRAINERS:
+        lines.append('#include "bn_sprite_items_tr_%s.h"' % t['key'])
     lines += ['', 'namespace gen', '{', '    constexpr const bn::sprite_item* creature_sprites[] = {']
     for sp in ROSTER:
         lines.append('        &bn::sprite_items::cr_%s,' % sp['key'])
@@ -859,8 +952,27 @@ def gen_headers(tile_count):
     lines += ['    };', '', '    constexpr const bn::sprite_item* emblem_sprites[] = {']
     for t in TYPES:
         lines.append('        &bn::sprite_items::emb_%s,' % t)
+    lines += ['    };', '', '    constexpr const bn::sprite_item* trainer_sprites[] = {']
+    for t in TRAINERS:
+        lines.append('        &bn::sprite_items::tr_%s,' % t['key'])
     lines += ['    };', '', '    constexpr int block_tile_count = %d;' % tile_count, '}', '', '#endif', '']
     with open(os.path.join(INC, 'gen_sprites.h'), 'w') as f:
+        f.write('\n'.join(lines))
+
+    kinds = {'battle': 0, 'elite': 1, 'boss': 2}
+    lines = ['// Generated by tools/gen_assets.py - do not edit.', '#ifndef GEN_TRAINERS_H', '#define GEN_TRAINERS_H', '',
+             'namespace gen', '{', '',
+             '    struct trainer_info', '    {', '        const char* cls;',
+             '        int kind;               // 0 battle (1 creature), 1 elite (2), 2 boss (3)',
+             '        int name_count;', '        const char* names[4];', '    };', '',
+             '    constexpr int trainer_count = %d;' % len(TRAINERS), '',
+             '    constexpr trainer_info trainers[] = {']
+    for t in TRAINERS:
+        names = t['names'] + [t['names'][0]] * (4 - len(t['names']))
+        lines.append('        { "%s", %d, %d, { %s } },' % (t['cls'], kinds[t['kind']], len(t['names']),
+                                                         ', '.join('"%s"' % n for n in names)))
+    lines += ['    };', '', '}', '', '#endif', '']
+    with open(os.path.join(INC, 'gen_trainers.h'), 'w') as f:
         f.write('\n'.join(lines))
 
 
@@ -872,9 +984,11 @@ def main():
     gen_emblems()
     gen_map_palette()
     gen_creatures()
+    gen_trainers()
     gen_cursor()
     gen_bar()
     gen_icons()
+    gen_mini_types()
     gen_backdrop()
     gen_headers(n)
     print('assets generated: %d block tiles, %d creatures' % (n, len(ROSTER)))

@@ -2,6 +2,7 @@
 
 #include "bn_bg_palette_items_block_palette.h"
 #include "bn_bg_tiles.h"
+#include "bn_blending.h"
 #include "bn_core.h"
 #include "bn_keypad.h"
 #include "bn_memory.h"
@@ -11,6 +12,7 @@
 #include "bn_regular_bg_ptr.h"
 #include "bn_regular_bg_tiles_items_block_tiles.h"
 #include "bn_regular_bg_items_backdrop.h"
+#include "bn_regular_bg_items_menu_bg.h"
 #include "bn_sprite_items_cursor.h"
 #include "bn_sprite_items_icons.h"
 #include "bn_bg_palette_ptr.h"
@@ -20,8 +22,10 @@
 #include "bn_unique_ptr.h"
 
 #include "board.h"
+#include "dex.h"
 #include "settings.h"
 #include "gen_sprites.h"
+#include "gen_trainers.h"
 #include "ui.h"
 
 namespace
@@ -82,7 +86,11 @@ struct dmg_group
     int eff = 100;
     int age = 0;
 };
-constexpr int garbage_tile_base = 1 + ptype::count * 8;
+// block tiles: per type 3 variants (normal, flash, resisted) of 4 tiles each, then garbage
+constexpr int block_variants = 3;
+constexpr int variant_flash = 1;
+constexpr int variant_resisted = 2;
+constexpr int garbage_tile_base = 1 + ptype::count * block_variants * 4;
 
 struct board_map
 {
@@ -108,7 +116,7 @@ struct board_map
 
     void set_block(int bx, int by, int type, int variant, bool dim)
     {
-        int base = 1 + type * 8 + variant * 4;
+        int base = 1 + type * block_variants * 4 + variant * 4;
         int pal = type / 2 + (dim ? 6 : 0);
         int tx = 1 + bx * 2;
         int ty = by * 2;
@@ -145,8 +153,14 @@ class battle
 public:
     battle(const map_node& node, int floor) :
         _node(node),
-        _floor(floor)
+        _floor(floor),
+        _depth(g_run.depth(floor))
     {
+    }
+
+    ~battle()
+    {
+        bn::blending::set_transparency_alpha(1);
     }
 
     bool run();
@@ -154,6 +168,7 @@ public:
 private:
     const map_node& _node;
     int _floor;
+    int _depth;   // difficulty depth (the floor, deeper in later acts)
 
     pz::board _board;
     bn::unique_ptr<board_map> _map;
@@ -164,7 +179,9 @@ private:
     bn::optional<bn::sprite_ptr> _swap_sprites[4];
     int _swap_types[4] = { -1, -1, -1, -1 };
 
-    // enemy
+    // enemy trainer and the creature it has out
+    int _team_index = 0;
+    bn::optional<bn::sprite_ptr> _team_chips[max_team];
     int _enemy_species = 0;
     int _enemy_level = 5;
     int _enemy_hp = 1;
@@ -194,9 +211,10 @@ private:
     ui::text_line _hint;
     ui::text_line _hint2;
     bn::optional<bn::sprite_ptr> _emblems[pz::board::max_pieces];
-    bn::optional<bn::sprite_ptr> _badges[pz::board::cols];
-    int _badge_kind[pz::board::cols] = {};
     ui::bar _grace_bar;
+    int _grace_color = -1;
+    bool _legend_visible = false;   // the matchup panel covers the board (intro / pause)
+    bool _battle_over = false;      // victory or defeat: no more danger warnings
     ui::text_line _danger_text;
     int _danger_shown = -1;
     bool _danger_bar_visible = false;
@@ -217,9 +235,19 @@ private:
     int _danger_flash = 0;
 
     member& active() { return g_run.party[_active]; }
+
+    // resisted block types (not very effective on the enemy out now) get a dashed border
+    int _block_variant(int type) const
+    {
+        return type_effectiveness[type][species_of(_enemy_species).type] < 100 ? variant_resisted : 0;
+    }
+    static int _party_x(int i) { return 236 - g_run.party_count * 11 + i * 11; }
     const species_info& active_species() { return species_of(active().species); }
 
     void _setup();
+    void _load_enemy(int index);
+    void _next_enemy_sequence();
+    void _refresh_team_chips();
     void _update_weights();
     void _refresh_player();
     void _refresh_party();
@@ -236,6 +264,8 @@ private:
     void _show_legend(bool show);
     void _render_garbage_emblems();
     void _render_danger();
+    void _clear_danger();
+    void _set_legend_visible(bool visible);
     void _faint_sequence(int next);
     void _update_projectiles();
     void _refresh_party_bars();
@@ -283,19 +313,23 @@ void battle::_update_weights()
     _board.active_type = at;
 }
 
-void battle::_setup()
+void battle::_load_enemy(int index)
 {
-    // enemy
     node_kind kind = _node.kind;
-    _enemy_species = g_run.pick_enemy_species(_node.enemy_type, _floor, kind);
-    _enemy_level = g_run.enemy_level(_floor, kind);
-    int multiplier = kind == node_kind::boss ? 7 : kind == node_kind::elite ? 5 : 4;
-    _enemy_max_hp = (stat_max_hp(_enemy_species, _enemy_level, multiplier) * S(set_enemy_hp)) / 100;
+    _team_index = index;
+    _enemy_species = _node.team_size > 0 && _node.team[index] >= 0 ? _node.team[index] :
+            g_run.pick_enemy_species(_node.enemy_type, _depth, kind);
+    _enemy_level = g_run.enemy_level(_depth, kind);
+
+    // elites and bosses bring more creatures, so each one has less HP than a lone creature
+    int hp_tenths = kind == node_kind::boss ? 28 : kind == node_kind::elite ? 30 : 40;
+    _enemy_max_hp = (stat_max_hp(_enemy_species, _enemy_level, 1) * hp_tenths * S(set_enemy_hp)) / 1000;
     if(_enemy_max_hp < 1) _enemy_max_hp = 1;
     _enemy_hp = _enemy_max_hp;
 
     const species_info& es = species_of(_enemy_species);
-    _enemy_period = (60 * (11 - es.spd / 20) * S(set_attack_delay)) / 100 - _floor * S(set_attack_per_floor);
+    dex_record_seen(_enemy_species);
+    _enemy_period = (60 * (11 - es.spd / 20) * S(set_attack_delay)) / 100 - _depth * S(set_attack_per_floor);
     if(kind == node_kind::elite)
     {
         _enemy_period = (_enemy_period * 4) / 5;
@@ -309,6 +343,44 @@ void battle::_setup()
         _enemy_period = S(set_attack_min) * 60;
     }
     _enemy_gauge = 0;
+    _board.garbage_type = es.type;
+
+    // garbage emblems show the new creature's type
+    for(bn::optional<bn::sprite_ptr>& e : _emblems)
+    {
+        e.reset();
+    }
+
+    if(_backdrop)
+    {
+        _enemy_sprite.create(_enemy_species, enemy_x, enemy_y);
+        _enemy_type_icon = ui::block_icon(es.type, 113, 5);
+        bn::string<32> name = es.name;
+        name.append(" Lv");
+        name.append(bn::to_string<4>(_enemy_level));
+        _enemy_name.set(132, 8, name);
+        _refresh_team_chips();
+    }
+}
+
+void battle::_refresh_team_chips()
+{
+    for(int i = 0; i < max_team; ++i)
+    {
+        _team_chips[i].reset();
+
+        if(_node.team_size > 1 && i < _node.team_size)
+        {
+            int type = species_of(_node.team[i]).type;
+            _team_chips[i] = ui::mini_type_icon(type, 202 + i * 11, 17);
+            _team_chips[i]->set_blending_enabled(i < _team_index);   // defeated: faded
+        }
+    }
+}
+
+void battle::_setup()
+{
+    bn::blending::set_transparency_alpha(bn::fixed(0.3));
 
     // player: lead if alive, else first alive
     _active = g_run.lead;
@@ -328,9 +400,9 @@ void battle::_setup()
         _board.weights[t] = 10;
     }
     _update_weights();
-    _board.max_distinct = g_run.max_distinct(_floor);
-    _board.garbage_type = es.type;
-    _board.rise_rate = S(set_rise_base) + (S(set_rise_per_floor) > 0 ? _floor / S(set_rise_per_floor) : 0);
+    _board.max_distinct = g_run.max_distinct(_depth);
+    _board.rise_rate = S(set_rise_base) + (S(set_rise_per_floor) > 0 ? _depth / S(set_rise_per_floor) : 0);
+    if(_board.rise_rate > S(set_rise_max)) _board.rise_rate = S(set_rise_max);
     _board.grace_frames = S(set_grace) * 6;
     _board.stop_percent = S(set_stop_time);
     _board.raise_speed = S(set_manual_raise);
@@ -361,12 +433,7 @@ void battle::_setup()
     _cursor->set_bg_priority(1);
 
     // enemy hud
-    _enemy_sprite.create(_enemy_species, 200, 62);
-    _enemy_type_icon = ui::block_icon(es.type, 113, 5);
-    bn::string<32> name = es.name;
-    name.append(" Lv");
-    name.append(bn::to_string<4>(_enemy_level));
-    _enemy_name.set(132, 8, name);
+    _load_enemy(0);
     _enemy_hp_bar.create(132, 18, 8);
     _enemy_gauge_bar.create(113, 34, 6);
 
@@ -399,29 +466,24 @@ void battle::_refresh_party()
         _party_bars[i].clear();
     }
 
-    int x = 180;
+    // a compact row of type chips (up to six), right-aligned in the panel
     for(int i = 0; i < g_run.party_count; ++i)
     {
         const member& m = g_run.party[i];
-        int px = x + i * 14;
-        _party_icons[i] = ui::block_icon(species_of(m.species).type, px, 98);
-        _party_icons[i]->set_bg_priority(0);
+        int px = _party_x(i);
+        _party_icons[i] = ui::mini_type_icon(species_of(m.species).type, px, 100);
         if(m.hp <= 0)
         {
-            _party_faint[i] = ui::icon(ui::icon_faint, px, 98);
+            _party_faint[i] = ui::icon(ui::icon_faint, px - 4, 96);
         }
-        _party_bars[i].create(px + 4, 112, 1);
-        _party_bars[i].set(m.hp, member_max_hp(m));
-        if(i == _active)
-        {
-            _party_bars[i].set(m.hp, member_max_hp(m), ui::bar_blue);
-        }
+        _party_bars[i].create(px, 108, 1);
+        _party_bars[i].set(m.hp, member_max_hp(m), i == _active ? ui::bar_blue : -1);
     }
 
     _target_marker.reset();
     if(_target >= 0)
     {
-        _target_marker = ui::icon(ui::icon_marker, x + _target * 14, 86);
+        _target_marker = ui::icon(ui::icon_marker, _party_x(_target) - 4, 88);
     }
 }
 
@@ -453,16 +515,16 @@ void battle::_render_board()
                     }
                     else if(c.timer < pz::board::flash_frames)
                     {
-                        m.set_block(x, by, c.type, flash_on ? 1 : 0, false);
+                        m.set_block(x, by, c.type, flash_on ? variant_flash : _block_variant(c.type), false);
                     }
                     else
                     {
-                        m.set_block(x, by, c.type, 1, false);
+                        m.set_block(x, by, c.type, variant_flash, false);
                     }
                 }
                 else
                 {
-                    m.set_block(x, by, c.type, 0, false);
+                    m.set_block(x, by, c.type, _block_variant(c.type), false);
                 }
             }
             else
@@ -495,7 +557,7 @@ void battle::_render_board()
     int ny = pz::board::vis + 1;
     for(int x = 0; x < pz::board::cols; ++x)
     {
-        m.set_block(x, ny, _board.next_type(x), 0, true);
+        m.set_block(x, ny, _board.next_type(x), _block_variant(_board.next_type(x)), true);
     }
 
     _board_bg_map->reload_cells_ref();
@@ -507,9 +569,9 @@ void battle::_render_board()
         --_ko_shake;
         shake = (_ko_shake / 2) % 2 ? 3 : -3;
     }
-    else if(_board.blocked())
+    else if(_board.blocked() && ! _battle_over)
     {
-        shake = (_frame / 2) % 2 ? 1 : -1;
+        shake = (_frame / 6) % 2 ? 1 : 0;
     }
 
     _board_bg->set_position(8 + shake, 48 - off);
@@ -555,129 +617,92 @@ void battle::_render_garbage_emblems()
         }
 
         _emblems[i]->set_position(ui::tl(cx - 8, cy - 8, 16, 16));
-        _emblems[i]->set_visible(cy > -8 && ! (p.state == pz::gb_state::clear && ! flash_on));
+        _emblems[i]->set_visible(! _legend_visible && cy > -8 && ! (p.state == pz::gb_state::clear && ! flash_on));
     }
 }
 
-void battle::_render_danger()
+void battle::_clear_danger()
 {
-    // badges on the top row: what would hit your active creature if the stack overflows now
-    int off = _board.rise_offset();
-    int active_type = active_species().type;
-    int enemy_type = species_of(_enemy_species).type;
-    bool blink = (_frame / 8) % 2 == 0;
-
-    for(int x = 0; x < pz::board::cols; ++x)
-    {
-        int kind = 0;   // 0 none, 1 super effective (warn), 2 resisted (shield)
-
-        for(int y = 0; y <= pz::board::hid; ++y)
-        {
-            const pz::cell& c = _board.at(x, y);
-            if(c.kind == pz::cell_kind::empty)
-            {
-                continue;
-            }
-
-            int attacker = c.kind == pz::cell_kind::garbage ? enemy_type : c.type;
-            int eff = type_effectiveness[attacker][active_type];
-            if(eff > 100)
-            {
-                kind = 1;
-            }
-            else if(eff < 100 && kind == 0)
-            {
-                kind = 2;
-            }
-        }
-
-        if(kind == 0)
-        {
-            _badges[x].reset();
-            _badge_kind[x] = 0;
-            continue;
-        }
-
-        if(! _badges[x] || _badge_kind[x] != kind)
-        {
-            _badges[x].reset();
-            if(! sprite_room(8))
-            {
-                continue;
-            }
-
-            _badges[x] = ui::icon(kind == 1 ? ui::icon_warn : ui::icon_shield, 0, 0);
-            _badges[x]->set_bg_priority(1);
-            _badge_kind[x] = kind;
-        }
-
-        _badges[x]->set_position(ui::tl(board_left + x * 16, 16 - off - 1, 16, 16));
-        _badges[x]->set_visible(kind == 2 || ! _board.blocked() || blink);
-    }
-
-    // overflow countdown + projected damage while the stack is stuck at the top
-    if(_board.blocked())
-    {
-        if(! _danger_bar_visible)
-        {
-            _grace_bar.create(board_left + 16, 1, 8);
-            _danger_bar_visible = true;
-        }
-
-        _grace_bar.set(_board.grace_frames - _board.danger_timer(), _board.grace_frames, ui::bar_red);
-
-        if(_frame % 10 == 0 || _danger_shown < 0)
-        {
-            pz::board_event ev = {};
-            bool super = false;
-
-            for(int y = 0; y <= pz::board::hid; ++y)
-            {
-                for(int x = 0; x < pz::board::cols; ++x)
-                {
-                    const pz::cell& c = _board.at(x, y);
-                    if(c.kind == pz::cell_kind::block)
-                    {
-                        ++ev.counts[c.type];
-                        super = super || type_effectiveness[c.type][active_type] > 100;
-                    }
-                    else if(c.kind == pz::cell_kind::garbage)
-                    {
-                        ++ev.garbage;
-                        super = super || type_effectiveness[enemy_type][active_type] > 100;
-                    }
-                }
-            }
-
-            int dmg = _topout_damage(ev);
-            if(dmg != _danger_shown)
-            {
-                _danger_shown = dmg;
-                bn::string<32> text = "OVERFLOW -";
-                text.append(bn::to_string<6>(dmg));
-                if(super)
-                {
-                    text.append(" !!");
-                }
-                _danger_text.set(56, 22, text, ui::align::center);
-            }
-        }
-
-        // tint the backdrop red while in danger
-        int phase = _frame % 30;
-        int p = phase < 15 ? phase : 30 - phase;
-        bn::bg_palette_ptr palette = _backdrop->palette();
-        palette.set_fade(bn::color(31, 0, 0), bn::fixed(p) / 40);
-    }
-    else if(_danger_bar_visible)
+    if(_danger_bar_visible)
     {
         _danger_bar_visible = false;
         _grace_bar.clear();
+        _grace_color = -1;
         _danger_text.clear();
         _danger_shown = -1;
         bn::bg_palette_ptr palette = _backdrop->palette();
         palette.set_fade_intensity(0);
     }
+}
+
+void battle::_render_danger()
+{
+    // while the stack is stuck at the top: an overflow countdown, the projected damage, and a
+    // gentle backdrop pulse whose colour says how hard the overflow would hit your active
+    // creature (yellow: resisted, orange: neutral, red: super effective)
+    if(! _board.blocked() || _battle_over || _legend_visible)
+    {
+        _clear_danger();
+        return;
+    }
+
+    int active_type = active_species().type;
+    int enemy_type = species_of(_enemy_species).type;
+    int worst = 0;
+    pz::board_event ev = {};
+
+    for(int y = 0; y <= pz::board::hid; ++y)
+    {
+        for(int x = 0; x < pz::board::cols; ++x)
+        {
+            const pz::cell& c = _board.at(x, y);
+            if(c.kind == pz::cell_kind::block)
+            {
+                ++ev.counts[c.type];
+                int eff = type_effectiveness[c.type][active_type];
+                if(eff > worst) worst = eff;
+            }
+            else if(c.kind == pz::cell_kind::garbage)
+            {
+                ++ev.garbage;
+                int eff = type_effectiveness[enemy_type][active_type];
+                if(eff > worst) worst = eff;
+            }
+        }
+    }
+
+    int color = worst > 100 ? ui::bar_red : worst == 100 ? ui::bar_orange : ui::bar_yellow;
+
+    if(! _danger_bar_visible || _grace_color != color)
+    {
+        _grace_bar.create(board_left + 16, 1, 8);
+        _danger_bar_visible = true;
+        _grace_color = color;
+    }
+
+    _grace_bar.set(_board.grace_frames - _board.danger_timer(), _board.grace_frames, color);
+
+    if(_frame % 10 == 0 || _danger_shown < 0)
+    {
+        int dmg = _topout_damage(ev);
+        if(dmg != _danger_shown)
+        {
+            _danger_shown = dmg;
+            bn::string<32> text = "OVERFLOW -";
+            text.append(bn::to_string<6>(dmg));
+            if(worst > 100)
+            {
+                text.append(" !!");
+            }
+            _danger_text.set(56, 22, text, ui::align::center);
+        }
+    }
+
+    bn::color tint = worst > 100 ? bn::color(31, 2, 2) : worst == 100 ? bn::color(31, 14, 0) : bn::color(31, 27, 0);
+    int phase = _frame % 64;
+    int p = phase < 32 ? phase : 64 - phase;   // 0..32
+    bn::bg_palette_ptr palette = _backdrop->palette();
+    palette.set_fade(tint, bn::fixed(p) / 128);
 }
 
 void battle::_faint_sequence(int next)
@@ -743,7 +768,7 @@ void battle::_render_swaps()
     int off = _board.rise_offset();
     int used = 0;
 
-    for(int y = pz::board::hid - 1; y < pz::board::rows && used < 4; ++y)
+    for(int y = pz::board::hid - 1; y < pz::board::rows && used < 4 && ! _legend_visible; ++y)
     {
         for(int x = 0; x < pz::board::cols && used < 4; ++x)
         {
@@ -1255,7 +1280,8 @@ namespace
 
 void battle::_update_palette()
 {
-    // super effective block types shimmer, resisted ones look washed out
+    // super effective block types shimmer, resisted ones look washed out (and have a dashed
+    // border from their tiles, which also shows on dark types)
     if(_frame % 2)
     {
         return;
@@ -1308,6 +1334,34 @@ void battle::_update_palette()
     palette.set_colors(colors);
 }
 
+void battle::_set_legend_visible(bool visible)
+{
+    _legend_visible = visible;
+    _board_bg->set_visible(! visible);
+    _cursor->set_visible(! visible);
+
+    if(visible)
+    {
+        _clear_danger();
+
+        for(bn::optional<bn::sprite_ptr>& e : _emblems)
+        {
+            if(e)
+            {
+                e->set_visible(false);
+            }
+        }
+
+        for(bn::optional<bn::sprite_ptr>& s : _swap_sprites)
+        {
+            if(s)
+            {
+                s->set_visible(false);
+            }
+        }
+    }
+}
+
 void battle::_show_legend(bool show)
 {
     _legend_icons.clear();
@@ -1317,8 +1371,7 @@ void battle::_show_legend(bool show)
     }
 
     // the panel covers the board (which also hides it while paused)
-    _board_bg->set_visible(! show);
-    _cursor->set_visible(! show);
+    _set_legend_visible(show);
 
     if(! show)
     {
@@ -1363,12 +1416,12 @@ void battle::_update_enemy()
     if(++_enemy_gauge >= _enemy_period)
     {
         _enemy_gauge = 0;
-        int extra = _floor / S(set_garbage_width_floors);
+        int extra = _depth / S(set_garbage_width_floors);
         if(extra > 3) extra = 3;
         int w = 3 + g_run.rand_range(1 + extra);
         int h = 1;
 
-        if(_floor + 1 >= S(set_garbage_tall_floor) && g_run.rand_range(100) < S(set_garbage_tall_chance))
+        if(_depth + 1 >= S(set_garbage_tall_floor) && g_run.rand_range(100) < S(set_garbage_tall_chance))
         {
             h = 2;
         }
@@ -1489,7 +1542,7 @@ void battle::_frame_update(bool board_active, const pz::board_input& input)
     _enemy_gauge_bar.set(_enemy_gauge, _enemy_period, ui::bar_orange);
 
     const member& m = active();
-    bool low = m.hp > 0 && m.hp * 4 <= member_max_hp(m);
+    bool low = ! _battle_over && m.hp > 0 && m.hp * 4 <= member_max_hp(m);
     _player_sprite.set_low_hp(low);
     if(low && ! _low_hp_warned)
     {
@@ -1515,6 +1568,56 @@ void battle::_frame_update(bool board_active, const pz::board_input& input)
     bn::core::update();
 }
 
+void battle::_next_enemy_sequence()
+{
+    pz::board_input idle_input;
+
+    // nothing from the fainted creature carries over to the next one
+    for(dmg_group& g : _groups)
+    {
+        g.active = false;
+    }
+
+    _charge = 0;
+    _charge_bar.set_visible(false);
+    _enemy_sprite.flash(20);
+
+    for(int i = 0; i < 20; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+
+    bn::string<32> fainted = species_of(_enemy_species).name;
+    _hint.set(56, 60, fainted, ui::align::center, true);
+    _hint2.set(56, 80, "FAINTED!", ui::align::center, true);
+
+    for(int i = 0; i < 48; ++i)
+    {
+        _enemy_sprite.set_faint(i);
+        _frame_update(false, idle_input);
+    }
+
+    // the trainer sends out the next one; the matchup panel shows its type
+    _load_enemy(_team_index + 1);
+    _enemy_sprite.flash(16);
+    _hint2.clear();
+    _show_legend(true);
+
+    bn::string<32> sends = gen::trainers[_node.trainer].names[_node.trainer_name];
+    sends.append(" sends out");
+    _hint.set(56, 124, sends, ui::align::center);
+    _hint2.set(56, 138, species_of(_enemy_species).name, ui::align::center, true);
+
+    for(int i = 0; i < 90; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+
+    _show_legend(false);
+    _hint.clear();
+    _hint2.clear();
+}
+
 bool battle::run()
 {
     _setup();
@@ -1524,7 +1627,7 @@ bool battle::run()
     // intro: show the type matchup for this enemy
     _show_legend(true);
     _hint.set(56, 136, "READY", ui::align::center, true);
-    for(int i = 0; i < 150; ++i)
+    for(int i = 0; i < 100; ++i)
     {
         _frame_update(false, idle_input);
     }
@@ -1576,6 +1679,7 @@ bool battle::run()
         {
             _speedup_timer = 0;
             _board.rise_rate += S(set_rise_ramp);
+            if(_board.rise_rate > S(set_rise_max)) _board.rise_rate = S(set_rise_max);
         }
 
         _update_enemy();
@@ -1584,7 +1688,13 @@ bool battle::run()
         if(_enemy_hp <= 0)
         {
             _enemy_hp = 0;
-            break;
+
+            if(_team_index + 1 >= _node.team_size)
+            {
+                break;   // the whole team is down
+            }
+
+            _next_enemy_sequence();
         }
 
         if(active().hp <= 0)
@@ -1594,6 +1704,8 @@ bool battle::run()
 
             if(next < 0)
             {
+                _battle_over = true;
+                _clear_danger();
                 _hint.set(56, 60, "ALL PARTNERS", ui::align::center, true);
                 _hint2.set(56, 80, "FAINTED", ui::align::center, true);
                 for(int i = 0; i < 150; ++i)
@@ -1605,7 +1717,9 @@ bool battle::run()
         }
     }
 
-    // victory
+    // victory: the danger warnings stop at once so they do not undercut the win
+    _battle_over = true;
+    _clear_danger();
     _enemy_sprite.flash(40);
     for(int i = 0; i < 40; ++i)
     {
@@ -1622,8 +1736,147 @@ bool battle::run()
 
 }
 
+namespace
+{
+
+// The trainer, its whole team and your lead, before the fight. Returns 1 to fight, 2 for the party.
+int trainer_preview_once(const map_node& node, int floor)
+{
+    bn::regular_bg_ptr bg = bn::regular_bg_items::menu_bg.create_bg(8, 48);
+    bg.set_priority(3);
+
+    const gen::trainer_info& tr = gen::trainers[node.trainer];
+    bn::optional<bn::sprite_ptr> trainer_sprite =
+            gen::trainer_sprites[node.trainer]->create_sprite(ui::tl(4, 2, 64, 64));
+    trainer_sprite->set_bg_priority(1);
+
+    ui::text_line name;
+    ui::text_line kind;
+    ui::text_line lead;
+    ui::text_line footer;
+    bn::optional<bn::sprite_ptr> lead_chip;
+    ui::creature_sprite creatures[max_team];
+    ui::text_line mon_names[max_team];
+    ui::text_line mon_levels[max_team];
+    ui::text_line weak_labels[max_team];
+    bn::vector<bn::sprite_ptr, 20> chips;
+
+    bn::string<32> n = tr.cls;
+    n.append(" ");
+    n.append(tr.names[node.trainer_name]);
+    name.set(76, 8, n, ui::align::left, true);
+
+    bn::string<48> k = node.kind == node_kind::boss ? "ACT BOSS" : node.kind == node_kind::elite ? "ELITE" : "TRAINER";
+    k.append("  -  ");
+    k.append(bn::to_string<4>(node.team_size));
+    k.append(node.team_size == 1 ? " T-Mon" : " T-Mons");
+    kind.set(76, 28, k);
+
+    // your lead (the party screen changes it)
+    int lead_index = g_run.lead;
+    if(lead_index >= g_run.party_count || g_run.party[lead_index].hp <= 0)
+    {
+        for(lead_index = 0; lead_index < g_run.party_count && g_run.party[lead_index].hp <= 0; ++lead_index)
+        {
+        }
+    }
+    if(lead_index < g_run.party_count)
+    {
+        const member& m = g_run.party[lead_index];
+        bn::string<48> l = "Your lead: ";
+        l.append(species_of(m.species).name);
+        l.append(" Lv");
+        l.append(bn::to_string<4>(m.level));
+        lead.set(76, 42, l);
+        lead_chip = ui::mini_type_icon(species_of(m.species).type, 80 + ui::small_text().width(l), 42);
+    }
+
+    int level = g_run.enemy_level(g_run.depth(floor), node.kind);
+
+    for(int i = 0; i < node.team_size; ++i)
+    {
+        int species = node.team[i];
+        const species_info& si = species_of(species);
+        dex_record_seen(species);
+        int cx = node.team_size == 1 ? 140 : node.team_size == 2 ? 92 + i * 96 : 44 + i * 76;
+
+        creatures[i].create(species, cx, 92);
+        mon_names[i].set(cx, 121, si.name, ui::align::center);
+
+        bn::string<8> lv = "Lv";
+        lv.append(bn::to_string<4>(level));
+        mon_levels[i].set(cx + 1, 130, lv, ui::align::right);
+        chips.push_back(ui::mini_type_icon(si.type, cx + 4, 130));
+
+        // types that hit it super effectively
+        int count = 0;
+        for(int t = 0; t < ptype::count; ++t)
+        {
+            count += type_effectiveness[t][si.type] > 100;
+        }
+        int width = 24 + count * 9;
+        int x = cx - width / 2;
+        weak_labels[i].set(x, 140, count ? "weak" : "weak  -");
+        int c = 0;
+        for(int t = 0; t < ptype::count && ! chips.full(); ++t)
+        {
+            if(type_effectiveness[t][si.type] > 100)
+            {
+                chips.push_back(ui::mini_type_icon(t, x + 24 + c * 9, 140));
+                ++c;
+            }
+        }
+    }
+
+    footer.set(120, 151, "A: battle!   START: party / lead", ui::align::center);
+    ui::wait_frames(1);
+
+    int frame = 0;
+    while(true)
+    {
+        ++frame;
+        trainer_sprite->set_tiles(gen::trainer_sprites[node.trainer]->tiles_item(), (frame / 24) % 2);
+
+        for(int i = 0; i < node.team_size; ++i)
+        {
+            creatures[i].update();
+        }
+
+        bn::core::update();
+
+        if(bn::keypad::a_pressed())
+        {
+            return 1;
+        }
+
+        if(bn::keypad::start_pressed())
+        {
+            return 2;
+        }
+    }
+}
+
+void trainer_preview(const map_node& node, int floor)
+{
+    if(node.trainer < 0 || node.team_size <= 0)
+    {
+        return;
+    }
+
+    while(trainer_preview_once(node, floor) == 2)
+    {
+        ui::wait_frames(1);
+        party_scene();
+    }
+
+    ui::wait_frames(1);
+}
+
+}
+
 bool battle_scene(const map_node& node, int floor)
 {
+    trainer_preview(node, floor);
     bn::unique_ptr<battle> b(new battle(node, floor));
     return b->run();
 }

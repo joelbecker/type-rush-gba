@@ -54,6 +54,15 @@ const setting_def setting_defs[setting_count] = {
     { "Map: rewards in a row",    1,   1,   4,  1, "Max non-battle nodes in a row" },
     { "Map: elites from floor",   5,   2,  11,  1, "First floor that can have elites" },
     { "Colorless in garbage",     2,   0,  10,  1, "Weight of colorless in broken garbage" },
+    { "Stage 2 evolve min Lv",    0,   0,  60,  1, "Level needed to evolve (0 = any)" },
+    { "Stage 3 evolve min Lv",    0,   0,  60,  1, "Level needed to evolve (0 = any)" },
+    { "Starting party slots",     3,   1,   6,  1, "Party size limit at the start" },
+    { "Party slots per boss",     1,   0,   3,  1, "Extra party slots after a boss win" },
+    { "Act difficulty step",      10,  0,  20,  1, "Floors of difficulty added per act" },
+    { "Max rise speed",           16,  4,  60,  1, "Cap on the stack rise speed" },
+    { "Levels per boss win",      3,   0,   6,  1, "Party levels gained per boss" },
+    { "Elite level mult %",       105, 50, 200,  5, "Elite trainer levels vs normal" },
+    { "Boss level mult %",        110, 50, 200,  5, "Boss trainer levels vs normal" },
 };
 
 void settings_reset()

@@ -5,20 +5,31 @@
 #include "game_types.h"
 #include "gen_roster.h"
 
-constexpr int max_party = 4;
+constexpr int act_count = 3;      // each act is one map that ends in a boss
+constexpr int max_party = 6;      // party array capacity (the run's party_slots is the limit)
 constexpr int map_floors = 12;     // floors 0..10 + boss floor 11
 constexpr int map_lanes = 4;
 constexpr int boss_floor = map_floors - 1;
 
 enum class node_kind : uint8_t { none, battle, elite, catch_, evolve, heal, boss };
 
+constexpr int max_team = 3;        // creatures per trainer: battle 1, elite 2, boss 3
+
 struct map_node
 {
     node_kind kind = node_kind::none;
-    int8_t enemy_type = 0;
+    int8_t enemy_type = 0;  // type of the trainer's first creature
     uint8_t links = 0;      // bit i: connects to lane i on the next floor
     bool visited = false;
+
+    // fights: the trainer (gen::trainers index), its name and its team
+    int8_t trainer = -1;
+    int8_t trainer_name = 0;
+    int8_t team_size = 0;
+    int8_t team[max_team] = { -1, -1, -1 };
 };
+
+int team_size_for(node_kind kind);
 
 struct member
 {
@@ -36,13 +47,28 @@ int member_atk(const member& m);
 int member_def(const member& m);
 int member_spd(const member& m);
 
+// Why a party member can or cannot evolve (into its evo[option] target).
+enum class evo_status : uint8_t
+{
+    ready,           // can evolve now
+    no_evolution,    // a single-stage species
+    fully_evolved,   // last stage of its line
+    level_too_low,   // needs a higher level (see evolve_min_level)
+};
+
+evo_status evolve_status(const member& m, int option = 0);
+int evolve_min_level(int target_species);   // 0 = no requirement
+bool can_evolve(const member& m);           // any option ready
+
 struct run_state
 {
     member party[max_party];
     int party_count = 0;
+    int party_slots = 4;   // how many creatures the party can hold right now
     int lead = 0;
     map_node map[map_floors][map_lanes];
-    int floor = -1;     // floor of the node we are standing on (-1 = start)
+    int act = 0;        // 0 .. act_count - 1
+    int floor = -1;     // floor of the node we are standing on (-1 = start of the act)
     int lane = 0;
     int battles_won = 0;
     uint32_t seed = 1;
@@ -51,7 +77,9 @@ struct run_state
     int rand_range(int n) { return int(rand() % uint32_t(n)); }
 
     void reset(uint32_t seed);
+    void start_act(int act_index);   // new map, back to its start
     void generate_map();
+    void generate_trainer(map_node& node, int floor_index);
     bool add_member(int species, int level);
     void remove_member(int index);
     int alive_count() const;
@@ -59,10 +87,14 @@ struct run_state
     void heal_all();
     void level_up_all(int levels);
 
-    // enemy selection for a battle on this floor
-    int pick_enemy_species(int type, int floor_index, node_kind kind);
-    int enemy_level(int floor_index, node_kind kind) const;
-    int max_distinct(int floor_index) const;
+    // Difficulty depth of a floor of the current act's map: later acts count as deeper (see the
+    // "Act difficulty step" setting). Everything that scales with progress takes a depth.
+    int depth(int floor_index) const;
+
+    // enemy selection for a battle at this depth
+    int pick_enemy_species(int type, int depth, node_kind kind);
+    int enemy_level(int depth, node_kind kind) const;
+    int max_distinct(int depth) const;
 };
 
 extern run_state g_run;

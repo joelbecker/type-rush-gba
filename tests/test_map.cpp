@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "run_state.h"
 #include "settings.h"
+#include "gen_trainers.h"
 
 settings_data g_settings;
 
@@ -11,7 +12,47 @@ int main()
     defaults[set_map_battle] = 3; defaults[set_map_elite] = 1; defaults[set_map_catch] = 2;
     defaults[set_map_evolve] = 1; defaults[set_map_rest] = 1; defaults[set_map_rewards_in_row] = 1;
     defaults[set_map_elite_from] = 5; defaults[set_elite_bonus_evolve] = 1;
+    defaults[set_enemy_level] = 15; defaults[set_act_floor_step] = 10; defaults[set_start_party_slots] = 3;
+    defaults[set_elite_level_mult] = 105; defaults[set_boss_level_mult] = 110;
     for(int i = 0; i < setting_count; ++i) g_settings.values[i] = defaults[i];
+
+    // every fight has a trainer of the right kind and a full team of distinct types
+    int bad_teams = 0;
+    for(unsigned seed = 1; seed <= 300; ++seed)
+    {
+        g_run.reset(seed * 104729u);
+        for(int act = 0; act < act_count; ++act)
+        {
+            g_run.start_act(act);
+            for(int f = 0; f < map_floors; ++f)
+                for(int l = 0; l < map_lanes; ++l)
+                {
+                    const map_node& n = g_run.map[f][l];
+                    int size = team_size_for(n.kind);
+                    if(size == 0) continue;
+                    int want_kind = n.kind == node_kind::boss ? 2 : n.kind == node_kind::elite ? 1 : 0;
+                    bool ok = n.trainer >= 0 && n.trainer < gen::trainer_count && n.team_size == size &&
+                              gen::trainers[n.trainer].kind == want_kind &&
+                              n.trainer_name >= 0 && n.trainer_name < gen::trainers[n.trainer].name_count;
+                    for(int i = 0; i < size && ok; ++i)
+                    {
+                        ok = n.team[i] >= 0 && n.team[i] < gen::species_count;
+                        for(int k = 0; k < i && ok; ++k)
+                            ok = gen::species[n.team[k]].type != gen::species[n.team[i]].type;
+                    }
+                    if(ok && n.kind == node_kind::boss) ok = n.trainer == 6 + act;
+                    if(! ok) ++bad_teams;
+                }
+        }
+    }
+    printf("bad trainer teams: %d\n", bad_teams);
+    for(int act = 0; act < act_count; ++act)
+    {
+        g_run.act = act;
+        printf("act %d enemy Lv: floor1 %d  floor10 %d  elite@8 %d  boss %d\n", act + 1,
+               g_run.enemy_level(g_run.depth(0), node_kind::battle), g_run.enemy_level(g_run.depth(9), node_kind::battle),
+               g_run.enemy_level(g_run.depth(7), node_kind::elite), g_run.enemy_level(g_run.depth(boss_floor), node_kind::boss));
+    }
 
     int counts[7] = {};
     int bad_streaks = 0;

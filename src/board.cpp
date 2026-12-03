@@ -1076,7 +1076,55 @@ void board::_spawn_queued_garbage()
     }
 
     queued q = _queue[0];
-    int x0 = q.w >= cols ? 0 : rand_range(cols - q.w + 1);
+
+    // A piece may only drop where it lands below the hidden rows: its top row must end up at the
+    // top visible row (hid) or lower. So garbage never overflows on its own and never makes an
+    // overflow take more than one line. A piece that is too tall for the room is shortened; if
+    // there is no room anywhere it waits in the queue until the player clears some.
+    int room[cols];
+    int best_room = 0;
+
+    for(int x0 = 0; x0 + q.w <= cols; ++x0)
+    {
+        int land = rows;   // first occupied row under the spawn area, over the piece's columns
+
+        for(int x = x0; x < x0 + q.w; ++x)
+        {
+            for(int y = 0; y < land; ++y)
+            {
+                if(_cells[y][x].kind != cell_kind::empty)
+                {
+                    land = y;
+                    break;
+                }
+            }
+        }
+
+        room[x0] = land - hid;   // rows hid .. land - 1
+        if(room[x0] < 0) room[x0] = 0;
+        if(room[x0] > best_room) best_room = room[x0];
+    }
+
+    if(best_room <= 0)
+    {
+        return;   // wait until there is room
+    }
+
+    // prefer spots where the whole piece fits; otherwise the roomiest spots
+    int need = q.h < best_room ? q.h : best_room;
+    int spots[cols];
+    int spot_count = 0;
+
+    for(int x0 = 0; x0 + q.w <= cols; ++x0)
+    {
+        if(room[x0] >= need)
+        {
+            spots[spot_count++] = x0;
+        }
+    }
+
+    int x0 = spots[spot_count > 1 ? rand_range(spot_count) : 0];
+    q.h = int8_t(need);
 
     // must fit in the hidden rows, starting at the top
     for(int y = 0; y < q.h; ++y)
