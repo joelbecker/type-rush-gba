@@ -20,6 +20,7 @@
 #include "bn_unique_ptr.h"
 #include "bn_vector.h"
 
+#include "gen_trainers.h"
 #include "ui.h"
 
 namespace
@@ -325,6 +326,7 @@ private:
 
     ui::text_line _header;
     ui::text_line _info;
+    bn::vector<bn::sprite_ptr, max_team> _info_chips;
     ui::text_line _controls;
     bn::vector<bn::sprite_ptr, max_party> _party_icons;
     ui::bar _party_bars[max_party];
@@ -692,13 +694,33 @@ private:
     {
         const map_node& n = g_run.map[_next_floor][_candidates[_selected]];
         bn::string<64> line = kind_name(n.kind);
+        _info_chips.clear();
 
         if(n.kind == node_kind::battle || n.kind == node_kind::elite || n.kind == node_kind::boss)
         {
-            line.append(" - ");
-            line.append(type_names[n.enemy_type]);
-            line.append("  enemy Lv");
+            // "ELITE  Ace Vex  Lv14" and a chip per creature of the trainer's team
+            if(n.trainer >= 0)
+            {
+                const gen::trainer_info& tr = gen::trainers[n.trainer];
+                line.append("  ");
+                line.append(tr.cls);
+                line.append(" ");
+                line.append(tr.names[n.trainer_name]);
+            }
+            line.append("  Lv");
             line.append(bn::to_string<4>(g_run.enemy_level(g_run.depth(_next_floor), n.kind)));
+
+            int chips = n.team_size > 0 ? n.team_size : 1;
+            int width = ui::small_text().width(line) + 4 + chips * 10;
+            int x = 120 - width / 2;
+            _info.set(x, 138, line);
+
+            for(int i = 0; i < chips; ++i)
+            {
+                int type = n.team_size > 0 ? species_of(n.team[i]).type : n.enemy_type;
+                _info_chips.push_back(ui::mini_type_icon(type, x + width - chips * 10 + i * 10, 138));
+            }
+            return;
         }
 
         _info.set(120, 138, line, ui::align::center);

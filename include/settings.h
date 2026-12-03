@@ -56,6 +56,8 @@ enum setting_id : int
     set_act_floor_step,
     set_rise_max,
     set_boss_levels,
+    set_elite_level_mult,
+    set_boss_level_mult,
     setting_count
 };
 

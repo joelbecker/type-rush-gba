@@ -61,6 +61,8 @@ const setting_def setting_defs[setting_count] = {
     { "Act difficulty step",      10,  0,  20,  1, "Floors of difficulty added per act" },
     { "Max rise speed",           16,  4,  60,  1, "Cap on the stack rise speed" },
     { "Levels per boss win",      3,   0,   6,  1, "Party levels gained per boss" },
+    { "Elite level mult %",       105, 50, 200,  5, "Elite trainer levels vs normal" },
+    { "Boss level mult %",        110, 50, 200,  5, "Boss trainer levels vs normal" },
 };
 
 void settings_reset()

@@ -1,5 +1,6 @@
 #include "run_state.h"
 #include "settings.h"
+#include "gen_trainers.h"
 
 run_state g_run;
 
@@ -18,6 +19,11 @@ int member_max_hp(const member& m) { return stat_max_hp(m.species, m.level); }
 int member_atk(const member& m) { return stat_value(species_of(m.species).atk, m.level); }
 int member_def(const member& m) { return stat_value(species_of(m.species).def, m.level); }
 int member_spd(const member& m) { return stat_value(species_of(m.species).spd, m.level); }
+
+int team_size_for(node_kind kind)
+{
+    return kind == node_kind::boss ? 3 : kind == node_kind::elite ? 2 : kind == node_kind::battle ? 1 : 0;
+}
 
 int evolve_min_level(int target_species)
 {
@@ -233,6 +239,66 @@ void run_state::generate_map()
             streak[f][l] = is_fight(n.kind) ? 0 : 1;
         }
     }
+
+    // trainers and their teams for every fight
+    for(int f = 0; f < map_floors; ++f)
+    {
+        for(int l = 0; l < map_lanes; ++l)
+        {
+            if(team_size_for(map[f][l].kind) > 0)
+            {
+                generate_trainer(map[f][l], f);
+            }
+        }
+    }
+}
+
+void run_state::generate_trainer(map_node& node, int floor_index)
+{
+    int size = team_size_for(node.kind);
+    int kind = node.kind == node_kind::boss ? 2 : node.kind == node_kind::elite ? 1 : 0;
+
+    // bosses: one warden per act, in order; others: a random trainer of the right kind
+    int candidates[gen::trainer_count];
+    int n = 0;
+    for(int t = 0; t < gen::trainer_count; ++t)
+    {
+        if(gen::trainers[t].kind == kind)
+        {
+            candidates[n++] = t;
+        }
+    }
+
+    int pick = kind == 2 ? (act < n ? act : n - 1) : rand_range(n);
+    node.trainer = int8_t(candidates[pick]);
+    node.trainer_name = int8_t(rand_range(gen::trainers[node.trainer].name_count));
+
+    // the team: the node's type first, then other distinct types
+    int types[max_team] = { node.enemy_type, -1, -1 };
+    for(int i = 1; i < size; ++i)
+    {
+        int t = rand_range(ptype::count);
+        for(int guard = 0; guard < 32; ++guard)
+        {
+            bool used = false;
+            for(int k = 0; k < i; ++k)
+            {
+                used = used || types[k] == t;
+            }
+            if(! used)
+            {
+                break;
+            }
+            t = rand_range(ptype::count);
+        }
+        types[i] = t;
+    }
+
+    node.team_size = int8_t(size);
+    for(int i = 0; i < max_team; ++i)
+    {
+        node.team[i] = int8_t(i < size ? pick_enemy_species(types[i], depth(floor_index), node.kind) : -1);
+    }
 }
 
 bool run_state::add_member(int species, int level)
@@ -327,14 +393,14 @@ int run_state::enemy_level(int depth_index, node_kind kind) const
 
     if(kind == node_kind::elite)
     {
-        level += 3;
+        level = (level * S(set_elite_level_mult) + 50) / 100;
     }
     else if(kind == node_kind::boss)
     {
-        level += 5;
+        level = (level * S(set_boss_level_mult) + 50) / 100;
     }
 
-    return level;
+    return level < 1 ? 1 : level;
 }
 
 int run_state::max_distinct(int depth_index) const

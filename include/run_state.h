@@ -13,13 +13,23 @@ constexpr int boss_floor = map_floors - 1;
 
 enum class node_kind : uint8_t { none, battle, elite, catch_, evolve, heal, boss };
 
+constexpr int max_team = 3;        // creatures per trainer: battle 1, elite 2, boss 3
+
 struct map_node
 {
     node_kind kind = node_kind::none;
-    int8_t enemy_type = 0;
+    int8_t enemy_type = 0;  // type of the trainer's first creature
     uint8_t links = 0;      // bit i: connects to lane i on the next floor
     bool visited = false;
+
+    // fights: the trainer (gen::trainers index), its name and its team
+    int8_t trainer = -1;
+    int8_t trainer_name = 0;
+    int8_t team_size = 0;
+    int8_t team[max_team] = { -1, -1, -1 };
 };
+
+int team_size_for(node_kind kind);
 
 struct member
 {
@@ -69,6 +79,7 @@ struct run_state
     void reset(uint32_t seed);
     void start_act(int act_index);   // new map, back to its start
     void generate_map();
+    void generate_trainer(map_node& node, int floor_index);
     bool add_member(int species, int level);
     void remove_member(int index);
     int alive_count() const;
