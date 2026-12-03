@@ -194,9 +194,10 @@ private:
     ui::text_line _hint;
     ui::text_line _hint2;
     bn::optional<bn::sprite_ptr> _emblems[pz::board::max_pieces];
-    bn::optional<bn::sprite_ptr> _badges[pz::board::cols];
-    int _badge_kind[pz::board::cols] = {};
     ui::bar _grace_bar;
+    int _grace_color = -1;
+    bool _legend_visible = false;   // the matchup panel covers the board (intro / pause)
+    bool _battle_over = false;      // victory or defeat: no more danger warnings
     ui::text_line _danger_text;
     int _danger_shown = -1;
     bool _danger_bar_visible = false;
@@ -236,6 +237,8 @@ private:
     void _show_legend(bool show);
     void _render_garbage_emblems();
     void _render_danger();
+    void _clear_danger();
+    void _set_legend_visible(bool visible);
     void _faint_sequence(int next);
     void _update_projectiles();
     void _refresh_party_bars();
@@ -507,9 +510,9 @@ void battle::_render_board()
         --_ko_shake;
         shake = (_ko_shake / 2) % 2 ? 3 : -3;
     }
-    else if(_board.blocked())
+    else if(_board.blocked() && ! _battle_over)
     {
-        shake = (_frame / 2) % 2 ? 1 : -1;
+        shake = (_frame / 6) % 2 ? 1 : 0;
     }
 
     _board_bg->set_position(8 + shake, 48 - off);
@@ -555,129 +558,92 @@ void battle::_render_garbage_emblems()
         }
 
         _emblems[i]->set_position(ui::tl(cx - 8, cy - 8, 16, 16));
-        _emblems[i]->set_visible(cy > -8 && ! (p.state == pz::gb_state::clear && ! flash_on));
+        _emblems[i]->set_visible(! _legend_visible && cy > -8 && ! (p.state == pz::gb_state::clear && ! flash_on));
     }
 }
 
-void battle::_render_danger()
+void battle::_clear_danger()
 {
-    // badges on the top row: what would hit your active creature if the stack overflows now
-    int off = _board.rise_offset();
-    int active_type = active_species().type;
-    int enemy_type = species_of(_enemy_species).type;
-    bool blink = (_frame / 8) % 2 == 0;
-
-    for(int x = 0; x < pz::board::cols; ++x)
-    {
-        int kind = 0;   // 0 none, 1 super effective (warn), 2 resisted (shield)
-
-        for(int y = 0; y <= pz::board::hid; ++y)
-        {
-            const pz::cell& c = _board.at(x, y);
-            if(c.kind == pz::cell_kind::empty)
-            {
-                continue;
-            }
-
-            int attacker = c.kind == pz::cell_kind::garbage ? enemy_type : c.type;
-            int eff = type_effectiveness[attacker][active_type];
-            if(eff > 100)
-            {
-                kind = 1;
-            }
-            else if(eff < 100 && kind == 0)
-            {
-                kind = 2;
-            }
-        }
-
-        if(kind == 0)
-        {
-            _badges[x].reset();
-            _badge_kind[x] = 0;
-            continue;
-        }
-
-        if(! _badges[x] || _badge_kind[x] != kind)
-        {
-            _badges[x].reset();
-            if(! sprite_room(8))
-            {
-                continue;
-            }
-
-            _badges[x] = ui::icon(kind == 1 ? ui::icon_warn : ui::icon_shield, 0, 0);
-            _badges[x]->set_bg_priority(1);
-            _badge_kind[x] = kind;
-        }
-
-        _badges[x]->set_position(ui::tl(board_left + x * 16, 16 - off - 1, 16, 16));
-        _badges[x]->set_visible(kind == 2 || ! _board.blocked() || blink);
-    }
-
-    // overflow countdown + projected damage while the stack is stuck at the top
-    if(_board.blocked())
-    {
-        if(! _danger_bar_visible)
-        {
-            _grace_bar.create(board_left + 16, 1, 8);
-            _danger_bar_visible = true;
-        }
-
-        _grace_bar.set(_board.grace_frames - _board.danger_timer(), _board.grace_frames, ui::bar_red);
-
-        if(_frame % 10 == 0 || _danger_shown < 0)
-        {
-            pz::board_event ev = {};
-            bool super = false;
-
-            for(int y = 0; y <= pz::board::hid; ++y)
-            {
-                for(int x = 0; x < pz::board::cols; ++x)
-                {
-                    const pz::cell& c = _board.at(x, y);
-                    if(c.kind == pz::cell_kind::block)
-                    {
-                        ++ev.counts[c.type];
-                        super = super || type_effectiveness[c.type][active_type] > 100;
-                    }
-                    else if(c.kind == pz::cell_kind::garbage)
-                    {
-                        ++ev.garbage;
-                        super = super || type_effectiveness[enemy_type][active_type] > 100;
-                    }
-                }
-            }
-
-            int dmg = _topout_damage(ev);
-            if(dmg != _danger_shown)
-            {
-                _danger_shown = dmg;
-                bn::string<32> text = "OVERFLOW -";
-                text.append(bn::to_string<6>(dmg));
-                if(super)
-                {
-                    text.append(" !!");
-                }
-                _danger_text.set(56, 22, text, ui::align::center);
-            }
-        }
-
-        // tint the backdrop red while in danger
-        int phase = _frame % 30;
-        int p = phase < 15 ? phase : 30 - phase;
-        bn::bg_palette_ptr palette = _backdrop->palette();
-        palette.set_fade(bn::color(31, 0, 0), bn::fixed(p) / 40);
-    }
-    else if(_danger_bar_visible)
+    if(_danger_bar_visible)
     {
         _danger_bar_visible = false;
         _grace_bar.clear();
+        _grace_color = -1;
         _danger_text.clear();
         _danger_shown = -1;
         bn::bg_palette_ptr palette = _backdrop->palette();
         palette.set_fade_intensity(0);
     }
+}
+
+void battle::_render_danger()
+{
+    // while the stack is stuck at the top: an overflow countdown, the projected damage, and a
+    // gentle backdrop pulse whose colour says how hard the overflow would hit your active
+    // creature (yellow: resisted, orange: neutral, red: super effective)
+    if(! _board.blocked() || _battle_over || _legend_visible)
+    {
+        _clear_danger();
+        return;
+    }
+
+    int active_type = active_species().type;
+    int enemy_type = species_of(_enemy_species).type;
+    int worst = 0;
+    pz::board_event ev = {};
+
+    for(int y = 0; y <= pz::board::hid; ++y)
+    {
+        for(int x = 0; x < pz::board::cols; ++x)
+        {
+            const pz::cell& c = _board.at(x, y);
+            if(c.kind == pz::cell_kind::block)
+            {
+                ++ev.counts[c.type];
+                int eff = type_effectiveness[c.type][active_type];
+                if(eff > worst) worst = eff;
+            }
+            else if(c.kind == pz::cell_kind::garbage)
+            {
+                ++ev.garbage;
+                int eff = type_effectiveness[enemy_type][active_type];
+                if(eff > worst) worst = eff;
+            }
+        }
+    }
+
+    int color = worst > 100 ? ui::bar_red : worst == 100 ? ui::bar_orange : ui::bar_yellow;
+
+    if(! _danger_bar_visible || _grace_color != color)
+    {
+        _grace_bar.create(board_left + 16, 1, 8);
+        _danger_bar_visible = true;
+        _grace_color = color;
+    }
+
+    _grace_bar.set(_board.grace_frames - _board.danger_timer(), _board.grace_frames, color);
+
+    if(_frame % 10 == 0 || _danger_shown < 0)
+    {
+        int dmg = _topout_damage(ev);
+        if(dmg != _danger_shown)
+        {
+            _danger_shown = dmg;
+            bn::string<32> text = "OVERFLOW -";
+            text.append(bn::to_string<6>(dmg));
+            if(worst > 100)
+            {
+                text.append(" !!");
+            }
+            _danger_text.set(56, 22, text, ui::align::center);
+        }
+    }
+
+    bn::color tint = worst > 100 ? bn::color(31, 2, 2) : worst == 100 ? bn::color(31, 14, 0) : bn::color(31, 27, 0);
+    int phase = _frame % 64;
+    int p = phase < 32 ? phase : 64 - phase;   // 0..32
+    bn::bg_palette_ptr palette = _backdrop->palette();
+    palette.set_fade(tint, bn::fixed(p) / 128);
 }
 
 void battle::_faint_sequence(int next)
@@ -743,7 +709,7 @@ void battle::_render_swaps()
     int off = _board.rise_offset();
     int used = 0;
 
-    for(int y = pz::board::hid - 1; y < pz::board::rows && used < 4; ++y)
+    for(int y = pz::board::hid - 1; y < pz::board::rows && used < 4 && ! _legend_visible; ++y)
     {
         for(int x = 0; x < pz::board::cols && used < 4; ++x)
         {
@@ -1308,6 +1274,34 @@ void battle::_update_palette()
     palette.set_colors(colors);
 }
 
+void battle::_set_legend_visible(bool visible)
+{
+    _legend_visible = visible;
+    _board_bg->set_visible(! visible);
+    _cursor->set_visible(! visible);
+
+    if(visible)
+    {
+        _clear_danger();
+
+        for(bn::optional<bn::sprite_ptr>& e : _emblems)
+        {
+            if(e)
+            {
+                e->set_visible(false);
+            }
+        }
+
+        for(bn::optional<bn::sprite_ptr>& s : _swap_sprites)
+        {
+            if(s)
+            {
+                s->set_visible(false);
+            }
+        }
+    }
+}
+
 void battle::_show_legend(bool show)
 {
     _legend_icons.clear();
@@ -1317,8 +1311,7 @@ void battle::_show_legend(bool show)
     }
 
     // the panel covers the board (which also hides it while paused)
-    _board_bg->set_visible(! show);
-    _cursor->set_visible(! show);
+    _set_legend_visible(show);
 
     if(! show)
     {
@@ -1489,7 +1482,7 @@ void battle::_frame_update(bool board_active, const pz::board_input& input)
     _enemy_gauge_bar.set(_enemy_gauge, _enemy_period, ui::bar_orange);
 
     const member& m = active();
-    bool low = m.hp > 0 && m.hp * 4 <= member_max_hp(m);
+    bool low = ! _battle_over && m.hp > 0 && m.hp * 4 <= member_max_hp(m);
     _player_sprite.set_low_hp(low);
     if(low && ! _low_hp_warned)
     {
@@ -1594,6 +1587,8 @@ bool battle::run()
 
             if(next < 0)
             {
+                _battle_over = true;
+                _clear_danger();
                 _hint.set(56, 60, "ALL PARTNERS", ui::align::center, true);
                 _hint2.set(56, 80, "FAINTED", ui::align::center, true);
                 for(int i = 0; i < 150; ++i)
@@ -1605,7 +1600,9 @@ bool battle::run()
         }
     }
 
-    // victory
+    // victory: the danger warnings stop at once so they do not undercut the win
+    _battle_over = true;
+    _clear_danger();
     _enemy_sprite.flash(40);
     for(int i = 0; i < 40; ++i)
     {

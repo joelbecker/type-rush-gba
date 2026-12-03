@@ -185,9 +185,10 @@ void creature_sprite::update()
     }
     else if(_low_hp)
     {
-        int phase = _counter % 40;
-        int p = phase < 20 ? phase : 40 - phase;
-        palette.set_fade(bn::color(31, 4, 4), bn::fixed(p) / 40);
+        // a slow, soft pulse: noticeable without being harsh
+        int phase = _counter % 64;
+        int p = phase < 32 ? phase : 64 - phase;   // 0..32
+        palette.set_fade(bn::color(31, 4, 4), bn::fixed(p) / 112);
     }
     else
     {
