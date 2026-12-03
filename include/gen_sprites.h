@@ -191,7 +191,7 @@ namespace gen
         &bn::sprite_items::tr_warden_sol,
     };
 
-    constexpr int block_tile_count = 107;
+    constexpr int block_tile_count = 151;
 }
 
 #endif

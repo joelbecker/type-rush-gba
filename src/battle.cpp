@@ -86,7 +86,11 @@ struct dmg_group
     int eff = 100;
     int age = 0;
 };
-constexpr int garbage_tile_base = 1 + ptype::count * 8;
+// block tiles: per type 3 variants (normal, flash, resisted) of 4 tiles each, then garbage
+constexpr int block_variants = 3;
+constexpr int variant_flash = 1;
+constexpr int variant_resisted = 2;
+constexpr int garbage_tile_base = 1 + ptype::count * block_variants * 4;
 
 struct board_map
 {
@@ -112,7 +116,7 @@ struct board_map
 
     void set_block(int bx, int by, int type, int variant, bool dim)
     {
-        int base = 1 + type * 8 + variant * 4;
+        int base = 1 + type * block_variants * 4 + variant * 4;
         int pal = type / 2 + (dim ? 6 : 0);
         int tx = 1 + bx * 2;
         int ty = by * 2;
@@ -231,6 +235,12 @@ private:
     int _danger_flash = 0;
 
     member& active() { return g_run.party[_active]; }
+
+    // resisted block types (not very effective on the enemy out now) get a dashed border
+    int _block_variant(int type) const
+    {
+        return type_effectiveness[type][species_of(_enemy_species).type] < 100 ? variant_resisted : 0;
+    }
     static int _party_x(int i) { return 236 - g_run.party_count * 11 + i * 11; }
     const species_info& active_species() { return species_of(active().species); }
 
@@ -505,16 +515,16 @@ void battle::_render_board()
                     }
                     else if(c.timer < pz::board::flash_frames)
                     {
-                        m.set_block(x, by, c.type, flash_on ? 1 : 0, false);
+                        m.set_block(x, by, c.type, flash_on ? variant_flash : _block_variant(c.type), false);
                     }
                     else
                     {
-                        m.set_block(x, by, c.type, 1, false);
+                        m.set_block(x, by, c.type, variant_flash, false);
                     }
                 }
                 else
                 {
-                    m.set_block(x, by, c.type, 0, false);
+                    m.set_block(x, by, c.type, _block_variant(c.type), false);
                 }
             }
             else
@@ -547,7 +557,7 @@ void battle::_render_board()
     int ny = pz::board::vis + 1;
     for(int x = 0; x < pz::board::cols; ++x)
     {
-        m.set_block(x, ny, _board.next_type(x), 0, true);
+        m.set_block(x, ny, _board.next_type(x), _block_variant(_board.next_type(x)), true);
     }
 
     _board_bg_map->reload_cells_ref();
@@ -1270,7 +1280,8 @@ namespace
 
 void battle::_update_palette()
 {
-    // super effective block types shimmer, resisted ones look washed out
+    // super effective block types shimmer, resisted ones look washed out (and have a dashed
+    // border from their tiles, which also shows on dark types)
     if(_frame % 2)
     {
         return;
