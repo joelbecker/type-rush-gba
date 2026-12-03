@@ -8,6 +8,8 @@
 #include "common_variable_8x16_sprite_font.h"
 #include "bn_sprite_items_bar.h"
 #include "bn_sprite_items_icons.h"
+#include "bn_sprite_items_mini_types.h"
+#include "game_types.h"
 #include "gen_sprites.h"
 
 namespace ui
@@ -225,6 +227,71 @@ bn::sprite_ptr block_icon(int type, int x, int y)
     bn::sprite_ptr s = gen::block_sprites[type]->create_sprite(tl(x, y, 16, 16));
     s.set_bg_priority(1);
     return s;
+}
+
+bn::sprite_ptr mini_type_icon(int type, int x, int y)
+{
+    bn::sprite_ptr s = bn::sprite_items::mini_types.create_sprite(tl(x, y, 8, 8), type);
+    s.set_bg_priority(0);
+    return s;
+}
+
+void matchup_rows::show(int type, int x, int y)
+{
+    clear();
+
+    // category: 0 strong vs, 1 weak vs (attacking with this type), 2 weak to, 3 resists (defending)
+    const char* names[4] = { "Strong vs", "Weak vs", "Weak to", "Resists" };
+    constexpr int icon_x[4] = { 78, 162, 78, 162 };
+    constexpr int label_x[4] = { 26, 120, 26, 120 };
+
+    _labels[0].set(x, y, "ATK");
+    _labels[1].set(x, y + 11, "DEF");
+
+    for(int k = 0; k < 4; ++k)
+    {
+        int row_y = y + (k / 2) * 11;
+        _labels[2 + k].set(x + label_x[k], row_y, names[k]);
+
+        int n = 0;
+        for(int t = 0; t < ptype::count; ++t)
+        {
+            int eff = k < 2 ? type_effectiveness[type][t] : type_effectiveness[t][type];
+            bool match = k == 0 || k == 2 ? eff > 100 : eff < 100;
+            if(match && ! _icons.full())
+            {
+                _icons.push_back(mini_type_icon(t, x + icon_x[k] + n * 9, row_y));
+                ++n;
+            }
+        }
+
+        if(n == 0)
+        {
+            // a dash marks an empty category
+            _icons.push_back(icon(icon_dot, x + icon_x[k] - 4, row_y - 4));
+        }
+    }
+}
+
+void matchup_rows::clear()
+{
+    for(text_line& l : _labels)
+    {
+        l.clear();
+    }
+    _icons.clear();
+}
+
+void matchup_rows::set_visible(bool visible)
+{
+    for(text_line& l : _labels)
+    {
+        l.set_visible(visible);
+    }
+    for(bn::sprite_ptr& s : _icons)
+    {
+        s.set_visible(visible);
+    }
 }
 
 bn::sprite_ptr icon(int index, int x, int y)

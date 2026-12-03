@@ -760,6 +760,45 @@ def gen_icons():
     write_json(os.path.join(GFX, 'icons.json'), {'type': 'sprite', 'height': 16})
 
 
+# ------------------------------------------------------------------ mini type icons (8x8)
+
+MINI_GLYPHS = {
+    'grass': ["....##", "..####", ".####.", ".###..", "#.#...", "#....."],
+    'fire': ["..#...", "..##..", ".###.#", ".#####", ".##.##", "..###."],
+    'water': ["..#...", "..##..", ".####.", "######", "######", ".####."],
+    'lightning': ["...##.", "..##..", ".####.", "...##.", "..##..", ".##..."],
+    'psychic': [".####.", "#....#", "#.##.#", "#.##.#", "#....#", ".####."],
+    'fighting': [".####.", "######", "######", "#####.", ".###..", ".###.."],
+    'darkness': ["..###.", ".##...", "##....", "##....", ".##...", "..###."],
+    'metal': [".####.", "##..##", "#....#", "#....#", "##..##", ".####."],
+    'fairy': [".#..#.", "######", "######", ".####.", "..##..", "......"],
+    'dragon': ["#.....", "##....", "###..#", "######", ".####.", "..##.."],
+    'colorless': ["..##..", "..##..", "######", ".####.", ".#..#.", "#....#"],
+}
+
+
+def gen_mini_types():
+    """8x8 type chips (one frame per type, one shared palette) for compact matchup rows:
+    the type's glyph in its colour on a dark rounded tile."""
+    pal = [TRANSPARENT, (10, 10, 20), (90, 94, 120)] + [TYPE_COLORS[t][1] for t in TYPES]
+    pix = []
+    for t, name in enumerate(TYPES):
+        rows = MINI_GLYPHS[name]
+        grid = [[0] * 8 for _ in range(8)]
+        for y in range(8):
+            for x in range(8):
+                corner = x in (0, 7) and y in (0, 7)
+                edge = x in (0, 7) or y in (0, 7)
+                grid[y][x] = 0 if corner else 2 if edge else 1
+        for gy in range(6):
+            for gx in range(6):
+                if rows[gy][gx] == '#':
+                    grid[gy + 1][gx + 1] = 3 + t
+        pix += grid
+    write_bmp(os.path.join(GFX, 'mini_types.bmp'), 8, 8 * len(TYPES), pix, [gba(c) for c in pal])
+    write_json(os.path.join(GFX, 'mini_types.json'), {'type': 'sprite', 'height': 8})
+
+
 # ------------------------------------------------------------------ backdrops
 
 def gen_backdrop():
@@ -875,6 +914,7 @@ def main():
     gen_cursor()
     gen_bar()
     gen_icons()
+    gen_mini_types()
     gen_backdrop()
     gen_headers(n)
     print('assets generated: %d block tiles, %d creatures' % (n, len(ROSTER)))

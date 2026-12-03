@@ -34,22 +34,6 @@ void append_stats(bn::string<64>& s, int species, int level)
     s.append(bn::to_string<4>(stat_value(si.spd, level)));
 }
 
-// list of types the given type is weak to (attackers that are super effective)
-void weakness_icons(bn::vector<bn::sprite_ptr, 8>& out, int type, int x, int y, bool strengths)
-{
-    out.clear();
-    int n = 0;
-    for(int t = 0; t < ptype::count && n < 4; ++t)
-    {
-        int eff = strengths ? type_effectiveness[type][t] : type_effectiveness[t][type];
-        if(eff > 100)
-        {
-            out.push_back(ui::block_icon(t, x + n * 17, y));
-            ++n;
-        }
-    }
-}
-
 struct pick_option
 {
     int species;
@@ -66,8 +50,7 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
     ui::text_line name_line;
     ui::text_line info_line;
     ui::text_line stats_line;
-    ui::text_line weak_label;
-    ui::text_line strong_label;
+    ui::matchup_rows matchups;
     ui::text_line footer;
     ui::text_line page;
     ui::creature_sprite creature;
@@ -76,8 +59,6 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
     bn::optional<bn::sprite_ptr> arrow_l;
     bn::optional<bn::sprite_ptr> arrow_r;
     bn::optional<bn::sprite_ptr> evo_arrow;
-    bn::vector<bn::sprite_ptr, 8> weak_icons;
-    bn::vector<bn::sprite_ptr, 8> strong_icons;
 
     title_line.set(120, 4, title, ui::align::center);
     bn::string<48> foot = "A: choose";
@@ -122,7 +103,7 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
             bn::string<48> name = si.name;
             name.append("  Lv");
             name.append(bn::to_string<4>(o.level));
-            name_line.set(120, 88, name, ui::align::center, true);
+            name_line.set(120, 86, name, ui::align::center, true);
 
             bn::string<48> info = type_names[si.type];
             info.append(" type");
@@ -135,17 +116,14 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
                 info = species_of(o.from_species).name;
                 info.append(" evolves!");
             }
-            info_line.set(128, 106, info, ui::align::center);
-            type_icon = ui::block_icon(si.type, 36, 102);
+            info_line.set(128, 104, info, ui::align::center);
+            type_icon = ui::block_icon(si.type, 36, 100);
 
             bn::string<64> stats;
             append_stats(stats, o.species, o.level);
-            stats_line.set(120, 118, stats, ui::align::center);
+            stats_line.set(120, 115, stats, ui::align::center);
 
-            weak_label.set(8, 134, "Weak to");
-            weakness_icons(weak_icons, si.type, 50, 130, false);
-            strong_label.set(124, 134, "Strong vs");
-            weakness_icons(strong_icons, si.type, 172, 130, true);
+            matchups.show(si.type, 8, 127);
 
             if(count > 1)
             {

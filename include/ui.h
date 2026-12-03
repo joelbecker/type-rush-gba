@@ -91,7 +91,24 @@ private:
     int _dy = 0;
 };
 
+// Two rows describing a type's matchups, starting at top-left (x, y):
+//   ATK  Strong vs [..]   Weak vs [..]
+//   DEF  Weak to   [..]   Resists [..]
+// The rows span x .. x + 220.
+class matchup_rows
+{
+public:
+    void show(int type, int x, int y);
+    void clear();
+    void set_visible(bool visible);
+
+private:
+    text_line _labels[6];
+    bn::vector<bn::sprite_ptr, 24> _icons;
+};
+
 bn::sprite_ptr block_icon(int type, int x, int y);   // top-left coordinates
+bn::sprite_ptr mini_type_icon(int type, int x, int y);   // 8x8 chip, top-left coordinates
 bn::sprite_ptr icon(int index, int x, int y);        // icons.bmp frame
 void wait_frames(int frames);
 
