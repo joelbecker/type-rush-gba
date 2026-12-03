@@ -372,13 +372,14 @@ title_choice title_scene(uint32_t& seed, bool show_menu)
 
 void starter_scene()
 {
-    // three random basic (stage 1) species, each of a different type
+    // three random starters of different types: the first stage of a three-stage line
     int pool[gen::species_count];
     int n = 0;
 
     for(int s = 0; s < gen::species_count; ++s)
     {
-        if(gen::species[s].stage == 1)
+        const species_info& si = gen::species[s];
+        if(si.stage == 1 && si.evo[0] >= 0 && gen::species[si.evo[0]].evo[0] >= 0)
         {
             pool[n++] = s;
         }
