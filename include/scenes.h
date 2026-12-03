@@ -6,6 +6,7 @@
 uint32_t title_scene();
 bool battle_scene(const map_node& node, int floor);
 void map_scene_select(int& out_floor, int& out_lane);
+void map_scene_view();   // read-only look at the map (B closes)
 void starter_scene();
 void catch_scene();
 void evolve_scene();

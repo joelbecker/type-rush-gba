@@ -40,10 +40,49 @@ struct pick_option
     int level;
     int from_species = -1;   // evolve: previous species
     int member_index = -1;
+    evo_status blocked = evo_status::ready;   // evolve browser: why this one cannot be picked
+    int need_level = 0;
 };
 
-// Carousel picker. Returns chosen index, or -1 if cancelled (only when can_cancel).
-int pick_carousel(const char* title, const pick_option* options, int count, bool can_cancel, const char* cancel_text)
+struct carousel_config
+{
+    const char* title;
+    const char* choose = "choose";      // A label
+    const char* cancel = nullptr;       // B label (nullptr: B does nothing)
+    bool party_and_map = false;         // START opens the party, SELECT the map
+};
+
+enum carousel_result
+{
+    carousel_cancel = -1,
+    carousel_party = -2,
+    carousel_map = -3,
+};
+
+void blocked_text(bn::string<48>& out, const pick_option& o)
+{
+    switch(o.blocked)
+    {
+    case evo_status::no_evolution:
+        out = "Does not evolve";
+        break;
+    case evo_status::fully_evolved:
+        out = "Fully evolved";
+        break;
+    case evo_status::level_too_low:
+        out = "Evolves at Lv";
+        out.append(bn::to_string<4>(o.need_level));
+        out.append(" (now Lv");
+        out.append(bn::to_string<4>(o.level));
+        out.append(")");
+        break;
+    default:
+        break;
+    }
+}
+
+// One open carousel screen. Returns an index, or a carousel_result.
+int carousel_once(const carousel_config& cfg, const pick_option* options, int count, int& index)
 {
     bn::regular_bg_ptr bg = menu_bg();
     ui::text_line title_line;
@@ -60,22 +99,13 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
     bn::optional<bn::sprite_ptr> arrow_r;
     bn::optional<bn::sprite_ptr> evo_arrow;
 
-    title_line.set(120, 4, title, ui::align::center);
-    bn::string<48> foot = "A: choose";
-    if(can_cancel)
-    {
-        foot.append("   B: ");
-        foot.append(cancel_text);
-    }
-    footer.set(120, 150, foot, ui::align::center);
-
+    title_line.set(120, 4, cfg.title, ui::align::center);
     if(count > 1)
     {
         arrow_l = ui::icon(ui::icon_arrow_l, 20, 44);
         arrow_r = ui::icon(ui::icon_arrow_r, 204, 44);
     }
 
-    int index = 0;
     bool dirty = true;
     ui::wait_frames(1);
 
@@ -86,6 +116,7 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
             dirty = false;
             const pick_option& o = options[index];
             const species_info& si = species_of(o.species);
+            bool blocked = o.blocked != evo_status::ready;
 
             if(o.from_species >= 0)
             {
@@ -116,6 +147,10 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
                 info = species_of(o.from_species).name;
                 info.append(" evolves!");
             }
+            if(blocked)
+            {
+                blocked_text(info, o);
+            }
             info_line.set(128, 104, info, ui::align::center);
             type_icon = ui::block_icon(si.type, 36, 100);
 
@@ -124,6 +159,23 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
             stats_line.set(120, 115, stats, ui::align::center);
 
             matchups.show(si.type, 8, 127);
+
+            bn::string<64> foot;
+            if(! blocked)
+            {
+                foot = "A ";
+                foot.append(cfg.choose);
+            }
+            if(cfg.cancel)
+            {
+                foot.append(foot.empty() ? "B " : "  B ");
+                foot.append(cfg.cancel);
+            }
+            if(cfg.party_and_map)
+            {
+                foot.append("  START party  SEL map");
+            }
+            footer.set(120, 150, foot, ui::align::center);
 
             if(count > 1)
             {
@@ -144,18 +196,51 @@ int pick_carousel(const char* title, const pick_option* options, int count, bool
             index = (index + 1) % count;
             dirty = true;
         }
-        else if(bn::keypad::a_pressed())
+        else if(bn::keypad::a_pressed() && options[index].blocked == evo_status::ready)
         {
             return index;
         }
-        else if(bn::keypad::b_pressed() && can_cancel)
+        else if(bn::keypad::b_pressed() && cfg.cancel)
         {
-            return -1;
+            return carousel_cancel;
+        }
+        else if(bn::keypad::start_pressed() && cfg.party_and_map)
+        {
+            return carousel_party;
+        }
+        else if(bn::keypad::select_pressed() && cfg.party_and_map)
+        {
+            return carousel_map;
         }
 
         creature.update();
         from_creature.update();
         bn::core::update();
+    }
+}
+
+// Carousel picker. Returns the chosen index, or -1 if cancelled (only with cfg.cancel).
+int pick_carousel(const carousel_config& cfg, const pick_option* options, int count, int start_index = 0)
+{
+    int index = start_index;
+
+    while(true)
+    {
+        int result = carousel_once(cfg, options, count, index);
+
+        if(result == carousel_party)
+        {
+            party_scene();
+        }
+        else if(result == carousel_map)
+        {
+            map_scene_view();
+        }
+        else
+        {
+            ui::wait_frames(1);
+            return result;
+        }
     }
 }
 
@@ -254,18 +339,44 @@ uint32_t title_scene()
 
 void starter_scene()
 {
-    pick_option options[8];
+    // three random basic (stage 1) species, each of a different type
+    int pool[gen::species_count];
     int n = 0;
 
-    for(int s = 0; s < gen::species_count && n < 8; ++s)
+    for(int s = 0; s < gen::species_count; ++s)
     {
-        if(gen::species[s].starter)
+        if(gen::species[s].stage == 1)
         {
-            options[n++] = { s, 5 };
+            pool[n++] = s;
         }
     }
 
-    int chosen = pick_carousel("Choose your first partner", options, n, false, "");
+    for(int i = n - 1; i > 0; --i)
+    {
+        int j = g_run.rand_range(i + 1);
+        int t = pool[i];
+        pool[i] = pool[j];
+        pool[j] = t;
+    }
+
+    pick_option options[3];
+    int types[3];
+    int count = 0;
+
+    for(int i = 0; i < n && count < 3; ++i)
+    {
+        int type = gen::species[pool[i]].type;
+        if(! contains(types, count, type))
+        {
+            types[count] = type;
+            options[count] = { pool[i], 5 };
+            ++count;
+        }
+    }
+
+    carousel_config cfg;
+    cfg.title = "Choose your first partner";
+    int chosen = pick_carousel(cfg, options, count);
     g_run.add_member(options[chosen].species, 5);
     g_run.lead = 0;
 }
@@ -284,7 +395,7 @@ void catch_scene()
         ++tries;
         int s = g_run.rand_range(gen::species_count);
         const species_info& si = gen::species[s];
-        int max_stage = g_run.floor >= 6 ? 2 : 1;
+        int max_stage = g_run.depth(g_run.floor) >= 6 ? 2 : 1;
 
         if(si.stage > max_stage || contains(chosen_species, n, s))
         {
@@ -325,13 +436,17 @@ void catch_scene()
         ++n;
     }
 
-    int chosen = pick_carousel("A wild group appears! Pick one", options, n, true, "skip");
+    carousel_config cfg;
+    cfg.title = "A wild group appears! Pick one";
+    cfg.cancel = "skip";
+    cfg.party_and_map = true;
+    int chosen = pick_carousel(cfg, options, n);
     if(chosen < 0)
     {
         return;
     }
 
-    if(g_run.party_count >= max_party)
+    if(g_run.party_count >= g_run.party_slots)
     {
         // choose who to release
         pick_option release[max_party];
@@ -340,7 +455,11 @@ void catch_scene()
             release[i] = { g_run.party[i].species, g_run.party[i].level };
         }
 
-        int r = pick_carousel("Party full! Release who?", release, g_run.party_count, true, "keep party");
+        carousel_config rcfg;
+        rcfg.title = "Party full! Release who?";
+        rcfg.choose = "release";
+        rcfg.cancel = "keep party";
+        int r = pick_carousel(rcfg, release, g_run.party_count);
         if(r < 0)
         {
             return;
@@ -355,30 +474,74 @@ void catch_scene()
 
 void evolve_scene()
 {
+    // every party member gets a page: its evolution, or why it cannot evolve
     pick_option options[max_party * 2];
     int n = 0;
+    int ready = 0;
 
     for(int i = 0; i < g_run.party_count; ++i)
     {
         const member& m = g_run.party[i];
         const species_info& si = species_of(m.species);
+        int pages = 0;
 
         for(int e = 0; e < 2; ++e)
         {
-            if(si.evo[e] >= 0)
+            if(si.evo[e] < 0)
             {
-                pick_option& o = options[n++];
-                o.species = si.evo[e];
-                o.level = m.level;
-                o.from_species = m.species;
-                o.member_index = i;
+                continue;
             }
+
+            pick_option& o = options[n++];
+            o = { si.evo[e], m.level };
+            o.from_species = m.species;
+            o.member_index = i;
+            o.blocked = evolve_status(m, e);
+
+            if(o.blocked != evo_status::ready)
+            {
+                // show the creature as it is now, with the reason
+                o.species = m.species;
+                o.from_species = -1;
+                o.need_level = evolve_min_level(si.evo[e]);
+            }
+            else
+            {
+                ++ready;
+            }
+
+            ++pages;
+        }
+
+        if(pages == 0)
+        {
+            pick_option& o = options[n++];
+            o = { m.species, m.level };
+            o.member_index = i;
+            o.blocked = evolve_status(m, 0);
         }
     }
 
-    if(n == 0)
+    // start on the first creature that can evolve
+    int start = 0;
+    for(int i = 0; i < n; ++i)
     {
-        message_scene("Nobody can evolve...", "The energy fades. Party healed a little.");
+        if(options[i].blocked == evo_status::ready)
+        {
+            start = i;
+            break;
+        }
+    }
+
+    carousel_config cfg;
+    cfg.title = ready ? "Evolution! Choose who evolves" : "Nobody can evolve right now";
+    cfg.choose = "evolve";
+    cfg.cancel = ready ? "skip" : "continue";
+    int chosen = pick_carousel(cfg, options, n, start);
+
+    if(ready == 0)
+    {
+        message_scene("The energy fades...", "Your party is healed a little instead.");
         for(int i = 0; i < g_run.party_count; ++i)
         {
             member& m = g_run.party[i];
@@ -391,7 +554,6 @@ void evolve_scene()
         return;
     }
 
-    int chosen = pick_carousel("Evolution! Choose who evolves", options, n, true, "skip");
     if(chosen < 0)
     {
         return;
@@ -417,19 +579,60 @@ void heal_scene()
 
 void party_scene()
 {
+    // two columns of cards (up to 6), details of the selected creature below
     bn::regular_bg_ptr bg = menu_bg();
     ui::text_line title;
-    ui::text_line footer;
-    ui::text_line lines[max_party * 2];
+    ui::text_line names[max_party];
+    ui::text_line levels[max_party];
+    ui::text_line tags[max_party];
     ui::creature_sprite creatures[max_party];
-    bn::optional<bn::sprite_ptr> icons[max_party];
+    bn::optional<bn::sprite_ptr> chips[max_party];
+    bn::optional<bn::sprite_ptr> evo_icons[max_party];
     bn::optional<bn::sprite_ptr> marker;
     ui::bar bars[max_party];
+    ui::text_line stats;
+    ui::matchup_rows matchups;
 
-    title.set(120, 2, "PARTY  -  A: send out   B: back", ui::align::center);
-    footer.set(120, 150, "Your active partner starts the next battle", ui::align::center);
+    bn::string<48> t = "PARTY ";
+    t.append(bn::to_string<4>(g_run.party_count));
+    t.append("/");
+    t.append(bn::to_string<4>(g_run.party_slots));
+    t.append("   A: set lead   B: back");
+    title.set(120, 1, t, ui::align::center);
+
+    auto card_x = [](int i) { return 10 + (i % 2) * 116; };
+    auto card_y = [](int i) { return 12 + (i / 2) * 36; };
+
+    for(int i = 0; i < g_run.party_count; ++i)
+    {
+        const member& m = g_run.party[i];
+        const species_info& si = species_of(m.species);
+        int x = card_x(i);
+        int y = card_y(i);
+
+        creatures[i].create(m.species, x + 16, y + 16);
+        if(creatures[i].sprite())
+        {
+            creatures[i].sprite()->set_scale(bn::fixed(0.5));
+        }
+
+        names[i].set(x + 34, y + 1, si.name);
+        chips[i] = ui::mini_type_icon(si.type, x + 102, y + 1);
+        bars[i].create(x + 34, y + 10, 4);
+        bars[i].set(m.hp, member_max_hp(m));
+
+        bn::string<8> lv = "Lv";
+        lv.append(bn::to_string<4>(m.level));
+        levels[i].set(x + 70, y + 10, lv);
+
+        if(can_evolve(m))
+        {
+            evo_icons[i] = ui::icon(ui::icon_evolve, x + 96, y + 15);
+        }
+    }
 
     int index = g_run.lead;
+    int shown = -1;
     bool dirty = true;
     ui::wait_frames(1);
 
@@ -442,48 +645,61 @@ void party_scene()
             for(int i = 0; i < g_run.party_count; ++i)
             {
                 const member& m = g_run.party[i];
-                const species_info& si = species_of(m.species);
-                int y = 14 + i * 34;
-                creatures[i].create(m.species, 24, y + 14);
-                if(creatures[i].sprite())
-                {
-                    creatures[i].sprite()->set_scale(bn::fixed(0.5));
-                }
-                icons[i] = ui::block_icon(si.type, 46, y + 2);
-
-                bn::string<48> l1 = si.name;
-                l1.append("  Lv");
-                l1.append(bn::to_string<4>(m.level));
-                if(i == g_run.lead)
-                {
-                    l1.append("  (active)");
-                }
+                bn::string<32> tag;
                 if(m.hp <= 0)
                 {
-                    l1.append("  FAINTED");
+                    tag = "FAINTED";
                 }
-                lines[i * 2].set(66, y + 2, l1);
-
-                bn::string<64> l2;
-                append_stats(l2, m.species, m.level);
-                lines[i * 2 + 1].set(66, y + 14, l2);
-
-                bars[i].create(66, y + 24, 8);
-                bars[i].set(m.hp, member_max_hp(m));
+                else if(i == g_run.lead)
+                {
+                    tag = "LEAD";
+                }
+                if(can_evolve(m))
+                {
+                    tag.append(tag.empty() ? "can evolve" : "  EVO");
+                }
+                tags[i].set(card_x(i) + 34, card_y(i) + 20, tag);
             }
         }
 
-        marker = ui::icon(ui::icon_arrow_r, 0, 20 + index * 34);
+        if(shown != index && g_run.party_count > 0)
+        {
+            shown = index;
+            const member& m = g_run.party[index];
+            bn::string<64> s;
+            append_stats(s, m.species, m.level);
+            stats.set(120, 121, s, ui::align::center);
+            matchups.show(species_of(m.species).type, 8, 132);
+            marker = ui::icon(ui::icon_arrow_r, card_x(index) - 12, card_y(index) + 8);
+        }
 
-        if(bn::keypad::up_pressed() && g_run.party_count > 0)
+        if(g_run.party_count > 0)
         {
-            index = (index + g_run.party_count - 1) % g_run.party_count;
+            int col = index % 2;
+            int row = index / 2;
+            int rows = (g_run.party_count + 1) / 2;
+
+            if(bn::keypad::left_pressed() || bn::keypad::right_pressed())
+            {
+                int other = row * 2 + (1 - col);
+                if(other < g_run.party_count)
+                {
+                    index = other;
+                }
+            }
+            else if(bn::keypad::up_pressed())
+            {
+                row = (row + rows - 1) % rows;
+                index = row * 2 + col < g_run.party_count ? row * 2 + col : row * 2;
+            }
+            else if(bn::keypad::down_pressed())
+            {
+                row = (row + 1) % rows;
+                index = row * 2 + col < g_run.party_count ? row * 2 + col : row * 2;
+            }
         }
-        else if(bn::keypad::down_pressed() && g_run.party_count > 0)
-        {
-            index = (index + 1) % g_run.party_count;
-        }
-        else if(bn::keypad::a_pressed())
+
+        if(bn::keypad::a_pressed() && g_run.party_count > 0)
         {
             g_run.lead = index;
             dirty = true;

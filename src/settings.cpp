@@ -54,6 +54,8 @@ const setting_def setting_defs[setting_count] = {
     { "Map: rewards in a row",    1,   1,   4,  1, "Max non-battle nodes in a row" },
     { "Map: elites from floor",   5,   2,  11,  1, "First floor that can have elites" },
     { "Colorless in garbage",     2,   0,  10,  1, "Weight of colorless in broken garbage" },
+    { "Stage 2 evolve min Lv",    0,   0,  60,  1, "Level needed to evolve (0 = any)" },
+    { "Stage 3 evolve min Lv",    0,   0,  60,  1, "Level needed to evolve (0 = any)" },
 };
 
 void settings_reset()

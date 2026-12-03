@@ -49,6 +49,8 @@ enum setting_id : int
     set_map_elite_from,
     // added later: kept at the end so saved settings still load
     set_garbage_colorless_weight,
+    set_evo_level_2,
+    set_evo_level_3,
     setting_count
 };
 

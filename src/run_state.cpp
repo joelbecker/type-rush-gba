@@ -19,6 +19,36 @@ int member_atk(const member& m) { return stat_value(species_of(m.species).atk, m
 int member_def(const member& m) { return stat_value(species_of(m.species).def, m.level); }
 int member_spd(const member& m) { return stat_value(species_of(m.species).spd, m.level); }
 
+int evolve_min_level(int target_species)
+{
+    int stage = species_of(target_species).stage;
+    return stage >= 3 ? S(set_evo_level_3) : S(set_evo_level_2);
+}
+
+evo_status evolve_status(const member& m, int option)
+{
+    const species_info& si = species_of(m.species);
+    int target = si.evo[option];
+
+    if(target < 0)
+    {
+        return si.stage > 1 ? evo_status::fully_evolved : evo_status::no_evolution;
+    }
+
+    int need = evolve_min_level(target);
+    if(need > 0 && m.level < need)
+    {
+        return evo_status::level_too_low;
+    }
+
+    return evo_status::ready;
+}
+
+bool can_evolve(const member& m)
+{
+    return evolve_status(m, 0) == evo_status::ready || evolve_status(m, 1) == evo_status::ready;
+}
+
 uint32_t run_state::rand()
 {
     uint32_t x = seed;
@@ -193,7 +223,7 @@ void run_state::generate_map()
 
 bool run_state::add_member(int species, int level)
 {
-    if(party_count >= max_party)
+    if(party_count >= party_slots || party_count >= max_party)
     {
         return false;
     }

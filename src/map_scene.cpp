@@ -182,7 +182,8 @@ struct link
 class map_screen
 {
 public:
-    explicit map_screen(int selected_lane_hint)
+    map_screen(int selected_lane_hint, bool view_only) :
+        _view_only(view_only)
     {
         _next_floor = g_run.floor + 1;
         _compute_candidates();
@@ -227,7 +228,7 @@ public:
         bn::blending::set_transparency_alpha(1);
     }
 
-    // returns 0 while running, 1 = chosen, 2 = party screen, 3 = type chart
+    // returns 0 while running, 1 = chosen, 2 = party screen, 3 = type chart, 4 = closed (view only)
     int update()
     {
         ++_frame;
@@ -261,6 +262,16 @@ public:
         _pulse_palette();
         _position();
 
+        if(_view_only)
+        {
+            if(bn::keypad::b_pressed() || bn::keypad::select_pressed() || bn::keypad::start_pressed())
+            {
+                return 4;
+            }
+
+            return 0;
+        }
+
         if(bn::keypad::a_pressed())
         {
             return 1;
@@ -283,6 +294,7 @@ public:
     int selected_lane() const { return _candidates[_selected]; }
 
 private:
+    bool _view_only = false;
     int _next_floor = 0;
     int _candidates[map_lanes] = {};
     int _candidate_count = 0;
@@ -660,7 +672,8 @@ private:
         h.append(" of ");
         h.append(bn::to_string<4>(map_floors));
         _header.set(4, 2, h);
-        _controls.set(120, 150, "A go  ^v pick  L/R look  START party  SEL types",
+        _controls.set(120, 150, _view_only ? "^v look   L/R scroll   B back" :
+                                             "A go  START party  SEL types  L/R look",
                       ui::align::center);
 
         for(int i = 0; i < g_run.party_count; ++i)
@@ -736,7 +749,7 @@ void map_scene_select(int& out_floor, int& out_lane)
 
         {
             // everything the map creates lives in this scope, so it is gone before other screens open
-            bn::unique_ptr<map_screen> screen(new map_screen(lane_hint));
+            bn::unique_ptr<map_screen> screen(new map_screen(lane_hint, false));
 
             while(action == 0)
             {
@@ -768,4 +781,20 @@ void map_scene_select(int& out_floor, int& out_lane)
             type_chart_scene();
         }
     }
+}
+
+void map_scene_view()
+{
+    ui::wait_frames(1);
+
+    {
+        bn::unique_ptr<map_screen> screen(new map_screen(-1, true));
+
+        while(screen->update() == 0)
+        {
+            bn::core::update();
+        }
+    }
+
+    bn::core::update();
 }
