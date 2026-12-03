@@ -806,14 +806,18 @@ void end_scene(bool victory)
     a.set(120, 20, victory ? "CHAMPION!" : "RUN OVER", ui::align::center, true);
     bn::string<48> s = "Battles won: ";
     s.append(bn::to_string<4>(g_run.battles_won));
-    s.append("   Floor: ");
+    s.append("   Act ");
+    s.append(bn::to_string<4>(g_run.act + 1));
+    s.append("  Floor ");
     s.append(bn::to_string<4>(g_run.floor + 1));
     b.set(120, 44, s, ui::align::center);
     c.set(120, 146, "A: back to title", ui::align::center);
 
+    int spacing = g_run.party_count > 4 ? 40 : 60;
     for(int i = 0; i < g_run.party_count; ++i)
     {
-        creatures[i].create(g_run.party[i].species, 30 + i * 60, 96);
+        int x = 120 + ((2 * i - (g_run.party_count - 1)) * spacing) / 2;
+        creatures[i].create(g_run.party[i].species, x, 96);
     }
 
     ui::wait_frames(30);

@@ -5,6 +5,7 @@
 #include "game_types.h"
 #include "gen_roster.h"
 
+constexpr int act_count = 3;      // each act is one map that ends in a boss
 constexpr int max_party = 6;      // party array capacity (the run's party_slots is the limit)
 constexpr int map_floors = 12;     // floors 0..10 + boss floor 11
 constexpr int map_lanes = 4;
@@ -56,7 +57,8 @@ struct run_state
     int party_slots = 4;   // how many creatures the party can hold right now
     int lead = 0;
     map_node map[map_floors][map_lanes];
-    int floor = -1;     // floor of the node we are standing on (-1 = start)
+    int act = 0;        // 0 .. act_count - 1
+    int floor = -1;     // floor of the node we are standing on (-1 = start of the act)
     int lane = 0;
     int battles_won = 0;
     uint32_t seed = 1;
@@ -65,6 +67,7 @@ struct run_state
     int rand_range(int n) { return int(rand() % uint32_t(n)); }
 
     void reset(uint32_t seed);
+    void start_act(int act_index);   // new map, back to its start
     void generate_map();
     bool add_member(int species, int level);
     void remove_member(int index);
@@ -73,13 +76,14 @@ struct run_state
     void heal_all();
     void level_up_all(int levels);
 
-    // enemy selection for a battle on this floor
-    int pick_enemy_species(int type, int floor_index, node_kind kind);
-    int enemy_level(int floor_index, node_kind kind) const;
-    int max_distinct(int floor_index) const;
+    // Difficulty depth of a floor of the current act's map: later acts count as deeper (see the
+    // "Act difficulty step" setting). Everything that scales with progress takes a depth.
+    int depth(int floor_index) const;
 
-    // difficulty floor for a floor of the current map (later acts count as deeper)
-    int depth(int floor_index) const { return floor_index; }
+    // enemy selection for a battle at this depth
+    int pick_enemy_species(int type, int depth, node_kind kind);
+    int enemy_level(int depth, node_kind kind) const;
+    int max_distinct(int depth) const;
 };
 
 extern run_state g_run;

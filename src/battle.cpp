@@ -146,7 +146,8 @@ class battle
 public:
     battle(const map_node& node, int floor) :
         _node(node),
-        _floor(floor)
+        _floor(floor),
+        _depth(g_run.depth(floor))
     {
     }
 
@@ -155,6 +156,7 @@ public:
 private:
     const map_node& _node;
     int _floor;
+    int _depth;   // difficulty depth (the floor, deeper in later acts)
 
     pz::board _board;
     bn::unique_ptr<board_map> _map;
@@ -219,6 +221,7 @@ private:
     int _danger_flash = 0;
 
     member& active() { return g_run.party[_active]; }
+    static int _party_x(int i) { return 236 - g_run.party_count * 11 + i * 11; }
     const species_info& active_species() { return species_of(active().species); }
 
     void _setup();
@@ -291,8 +294,8 @@ void battle::_setup()
 {
     // enemy
     node_kind kind = _node.kind;
-    _enemy_species = g_run.pick_enemy_species(_node.enemy_type, _floor, kind);
-    _enemy_level = g_run.enemy_level(_floor, kind);
+    _enemy_species = g_run.pick_enemy_species(_node.enemy_type, _depth, kind);
+    _enemy_level = g_run.enemy_level(_depth, kind);
     int multiplier = kind == node_kind::boss ? 7 : kind == node_kind::elite ? 5 : 4;
     _enemy_max_hp = (stat_max_hp(_enemy_species, _enemy_level, multiplier) * S(set_enemy_hp)) / 100;
     if(_enemy_max_hp < 1) _enemy_max_hp = 1;
@@ -300,7 +303,7 @@ void battle::_setup()
 
     const species_info& es = species_of(_enemy_species);
     dex_record_seen(_enemy_species);
-    _enemy_period = (60 * (11 - es.spd / 20) * S(set_attack_delay)) / 100 - _floor * S(set_attack_per_floor);
+    _enemy_period = (60 * (11 - es.spd / 20) * S(set_attack_delay)) / 100 - _depth * S(set_attack_per_floor);
     if(kind == node_kind::elite)
     {
         _enemy_period = (_enemy_period * 4) / 5;
@@ -333,9 +336,10 @@ void battle::_setup()
         _board.weights[t] = 10;
     }
     _update_weights();
-    _board.max_distinct = g_run.max_distinct(_floor);
+    _board.max_distinct = g_run.max_distinct(_depth);
     _board.garbage_type = es.type;
-    _board.rise_rate = S(set_rise_base) + (S(set_rise_per_floor) > 0 ? _floor / S(set_rise_per_floor) : 0);
+    _board.rise_rate = S(set_rise_base) + (S(set_rise_per_floor) > 0 ? _depth / S(set_rise_per_floor) : 0);
+    if(_board.rise_rate > S(set_rise_max)) _board.rise_rate = S(set_rise_max);
     _board.grace_frames = S(set_grace) * 6;
     _board.stop_percent = S(set_stop_time);
     _board.raise_speed = S(set_manual_raise);
@@ -404,29 +408,24 @@ void battle::_refresh_party()
         _party_bars[i].clear();
     }
 
-    int x = 180;
+    // a compact row of type chips (up to six), right-aligned in the panel
     for(int i = 0; i < g_run.party_count; ++i)
     {
         const member& m = g_run.party[i];
-        int px = x + i * 14;
-        _party_icons[i] = ui::block_icon(species_of(m.species).type, px, 98);
-        _party_icons[i]->set_bg_priority(0);
+        int px = _party_x(i);
+        _party_icons[i] = ui::mini_type_icon(species_of(m.species).type, px, 100);
         if(m.hp <= 0)
         {
-            _party_faint[i] = ui::icon(ui::icon_faint, px, 98);
+            _party_faint[i] = ui::icon(ui::icon_faint, px - 4, 96);
         }
-        _party_bars[i].create(px + 4, 112, 1);
-        _party_bars[i].set(m.hp, member_max_hp(m));
-        if(i == _active)
-        {
-            _party_bars[i].set(m.hp, member_max_hp(m), ui::bar_blue);
-        }
+        _party_bars[i].create(px, 108, 1);
+        _party_bars[i].set(m.hp, member_max_hp(m), i == _active ? ui::bar_blue : -1);
     }
 
     _target_marker.reset();
     if(_target >= 0)
     {
-        _target_marker = ui::icon(ui::icon_marker, x + _target * 14, 86);
+        _target_marker = ui::icon(ui::icon_marker, _party_x(_target) - 4, 88);
     }
 }
 
@@ -1358,12 +1357,12 @@ void battle::_update_enemy()
     if(++_enemy_gauge >= _enemy_period)
     {
         _enemy_gauge = 0;
-        int extra = _floor / S(set_garbage_width_floors);
+        int extra = _depth / S(set_garbage_width_floors);
         if(extra > 3) extra = 3;
         int w = 3 + g_run.rand_range(1 + extra);
         int h = 1;
 
-        if(_floor + 1 >= S(set_garbage_tall_floor) && g_run.rand_range(100) < S(set_garbage_tall_chance))
+        if(_depth + 1 >= S(set_garbage_tall_floor) && g_run.rand_range(100) < S(set_garbage_tall_chance))
         {
             h = 2;
         }
@@ -1571,6 +1570,7 @@ bool battle::run()
         {
             _speedup_timer = 0;
             _board.rise_rate += S(set_rise_ramp);
+            if(_board.rise_rate > S(set_rise_max)) _board.rise_rate = S(set_rise_max);
         }
 
         _update_enemy();

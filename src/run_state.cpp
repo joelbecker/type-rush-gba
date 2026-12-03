@@ -63,11 +63,25 @@ void run_state::reset(uint32_t new_seed)
 {
     *this = run_state();
     seed = new_seed ? new_seed : 0xBEEF1234u;
+    party_slots = S(set_start_party_slots);
     for(int i = 0; i < 8; ++i)
     {
         rand();
     }
+    start_act(0);
+}
+
+void run_state::start_act(int act_index)
+{
+    act = act_index;
+    floor = -1;
+    lane = 0;
     generate_map();
+}
+
+int run_state::depth(int floor_index) const
+{
+    return act * S(set_act_floor_step) + (floor_index < 0 ? 0 : floor_index);
 }
 
 void run_state::generate_map()
@@ -307,9 +321,9 @@ void run_state::level_up_all(int levels)
     }
 }
 
-int run_state::enemy_level(int floor_index, node_kind kind) const
+int run_state::enemy_level(int depth_index, node_kind kind) const
 {
-    int level = 4 + (floor_index * S(set_enemy_level)) / 10;
+    int level = 4 + (depth_index * S(set_enemy_level)) / 10;
 
     if(kind == node_kind::elite)
     {
@@ -323,15 +337,15 @@ int run_state::enemy_level(int floor_index, node_kind kind) const
     return level;
 }
 
-int run_state::max_distinct(int floor_index) const
+int run_state::max_distinct(int depth_index) const
 {
-    int types = S(set_types_start) + floor_index / S(set_types_floors);
+    int types = S(set_types_start) + depth_index / S(set_types_floors);
     if(types > S(set_types_max)) types = S(set_types_max);
     if(types > ptype::count) types = ptype::count;
     return types;
 }
 
-int run_state::pick_enemy_species(int type, int floor_index, node_kind kind)
+int run_state::pick_enemy_species(int type, int depth_index, node_kind kind)
 {
     int wanted_stage = 1;
 
@@ -339,11 +353,11 @@ int run_state::pick_enemy_species(int type, int floor_index, node_kind kind)
     {
         wanted_stage = 3;
     }
-    else if(floor_index >= 7 || kind == node_kind::elite)
+    else if(depth_index >= 7 || kind == node_kind::elite)
     {
-        wanted_stage = floor_index >= 8 ? 3 : 2;
+        wanted_stage = depth_index >= 8 ? 3 : 2;
     }
-    else if(floor_index >= 4)
+    else if(depth_index >= 4)
     {
         wanted_stage = 2;
     }

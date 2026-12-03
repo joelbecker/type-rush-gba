@@ -667,9 +667,11 @@ private:
 
     void _create_hud()
     {
-        bn::string<48> h = "Floor ";
+        bn::string<48> h = "Act ";
+        h.append(bn::to_string<4>(g_run.act + 1));
+        h.append("  Floor ");
         h.append(bn::to_string<4>(_next_floor + 1));
-        h.append(" of ");
+        h.append("/");
         h.append(bn::to_string<4>(map_floors));
         _header.set(4, 2, h);
         _controls.set(120, 150, _view_only ? "^v look   L/R scroll   B back" :
@@ -678,9 +680,10 @@ private:
 
         for(int i = 0; i < g_run.party_count; ++i)
         {
-            _party_icons.push_back(ui::block_icon(species_of(g_run.party[i].species).type, 156 + i * 21, 0));
+            int x = 222 - (g_run.party_count - 1 - i) * 17;
+            _party_icons.push_back(ui::block_icon(species_of(g_run.party[i].species).type, x, 0));
             _party_icons.back().set_bg_priority(0);
-            _party_bars[i].create(160 + i * 21, 15, 1);
+            _party_bars[i].create(x + 4, 15, 1);
             _party_bars[i].set(g_run.party[i].hp, member_max_hp(g_run.party[i]));
         }
     }
@@ -695,7 +698,7 @@ private:
             line.append(" - ");
             line.append(type_names[n.enemy_type]);
             line.append("  enemy Lv");
-            line.append(bn::to_string<4>(g_run.enemy_level(_next_floor, n.kind)));
+            line.append(bn::to_string<4>(g_run.enemy_level(g_run.depth(_next_floor), n.kind)));
         }
 
         _info.set(120, 138, line, ui::align::center);

@@ -38,6 +38,40 @@ void after_battle(node_kind kind)
     message_scene("You won!", text.c_str());
 }
 
+// A boss that is not the last one: levels, a full heal and a new party slot, then the next act.
+void after_boss()
+{
+    ++g_run.battles_won;
+    int levels = S(set_boss_levels);
+    g_run.level_up_all(levels);
+    g_run.heal_all();
+
+    int old_slots = g_run.party_slots;
+    g_run.party_slots += S(set_party_slots_per_boss);
+    if(g_run.party_slots > max_party) g_run.party_slots = max_party;
+
+    bn::string<16> title = "ACT ";
+    title.append(bn::to_string<4>(g_run.act + 1));
+    title.append(" CLEAR!");
+    bn::string<64> text = "Party healed, +";
+    text.append(bn::to_string<4>(levels));
+    text.append(levels == 1 ? " level" : " levels");
+    if(g_run.party_slots > old_slots)
+    {
+        text.append(", +1 party slot!");
+    }
+    message_scene(title.c_str(), text.c_str());
+
+    g_run.start_act(g_run.act + 1);
+
+    bn::string<16> next = "ACT ";
+    next.append(bn::to_string<4>(g_run.act + 1));
+    next.append(" OF ");
+    next.append(bn::to_string<4>(act_count));
+    message_scene(next.c_str(), g_run.act + 1 == act_count ? "The final stretch. The High Warden awaits."
+                                                           : "A new road, tougher trainers.");
+}
+
 void play_run(uint32_t seed)
 {
     settings_scene();
@@ -53,7 +87,7 @@ void play_run(uint32_t seed)
         g_run.lane = l;
         map_node& node = g_run.map[f][l];
         node.visited = true;
-        BN_LOG("node: floor ", f + 1, " lane ", l, " kind ", int(node.kind));
+        BN_LOG("node: act ", g_run.act + 1, " floor ", f + 1, " lane ", l, " kind ", int(node.kind));
 
         switch(node.kind)
         {
@@ -69,9 +103,15 @@ void play_run(uint32_t seed)
 
             if(node.kind == node_kind::boss)
             {
-                ++g_run.battles_won;
-                end_scene(true);
-                return;
+                if(g_run.act + 1 >= act_count)
+                {
+                    ++g_run.battles_won;
+                    end_scene(true);
+                    return;
+                }
+
+                after_boss();
+                break;
             }
 
             after_battle(node.kind);
