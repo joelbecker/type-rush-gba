@@ -12,7 +12,9 @@
 #include "bn_regular_bg_ptr.h"
 #include "bn_regular_bg_tiles_items_block_tiles.h"
 #include "bn_regular_bg_items_backdrop.h"
-#include "bn_regular_bg_items_menu_bg.h"
+#include "bn_regular_bg_items_vs_bg.h"
+#include "bn_sprite_affine_mat_ptr.h"
+#include "bn_sprite_items_select_frame.h"
 #include "bn_sprite_items_cursor.h"
 #include "bn_sprite_items_icons.h"
 #include "bn_bg_palette_ptr.h"
@@ -1739,134 +1741,213 @@ bool battle::run()
 namespace
 {
 
-// The trainer, its whole team and your lead, before the fight. Returns 1 to fight, 2 for the party.
-int trainer_preview_once(const map_node& node, int floor)
-{
-    bn::regular_bg_ptr bg = bn::regular_bg_items::menu_bg.create_bg(8, 48);
-    bg.set_priority(3);
-
-    const gen::trainer_info& tr = gen::trainers[node.trainer];
-    bn::optional<bn::sprite_ptr> trainer_sprite =
-            gen::trainer_sprites[node.trainer]->create_sprite(ui::tl(4, 2, 64, 64));
-    trainer_sprite->set_bg_priority(1);
-
-    ui::text_line name;
-    ui::text_line kind;
-    ui::text_line lead;
-    ui::text_line footer;
-    bn::optional<bn::sprite_ptr> lead_chip;
-    ui::creature_sprite creatures[max_team];
-    ui::text_line mon_names[max_team];
-    ui::text_line mon_levels[max_team];
-    ui::text_line weak_labels[max_team];
-    bn::vector<bn::sprite_ptr, 20> chips;
-
-    bn::string<32> n = tr.cls;
-    n.append(" ");
-    n.append(tr.names[node.trainer_name]);
-    name.set(76, 8, n, ui::align::left, true);
-
-    bn::string<48> k = node.kind == node_kind::boss ? "ACT BOSS" : node.kind == node_kind::elite ? "ELITE" : "TRAINER";
-    k.append("  -  ");
-    k.append(bn::to_string<4>(node.team_size));
-    k.append(node.team_size == 1 ? " T-Mon" : " T-Mons");
-    kind.set(76, 28, k);
-
-    // your lead (the party screen changes it)
-    int lead_index = g_run.lead;
-    if(lead_index >= g_run.party_count || g_run.party[lead_index].hp <= 0)
-    {
-        for(lead_index = 0; lead_index < g_run.party_count && g_run.party[lead_index].hp <= 0; ++lead_index)
-        {
-        }
-    }
-    if(lead_index < g_run.party_count)
-    {
-        const member& m = g_run.party[lead_index];
-        bn::string<48> l = "Your lead: ";
-        l.append(species_of(m.species).name);
-        l.append(" Lv");
-        l.append(bn::to_string<4>(m.level));
-        lead.set(76, 42, l);
-        lead_chip = ui::mini_type_icon(species_of(m.species).type, 80 + ui::small_text().width(l), 42);
-    }
-
-    int level = g_run.enemy_level(g_run.depth(floor), node.kind);
-
-    for(int i = 0; i < node.team_size; ++i)
-    {
-        int species = node.team[i];
-        const species_info& si = species_of(species);
-        dex_record_seen(species);
-        int cx = node.team_size == 1 ? 140 : node.team_size == 2 ? 92 + i * 96 : 44 + i * 76;
-
-        creatures[i].create(species, cx, 92);
-        mon_names[i].set(cx, 121, si.name, ui::align::center);
-
-        bn::string<8> lv = "Lv";
-        lv.append(bn::to_string<4>(level));
-        mon_levels[i].set(cx + 1, 130, lv, ui::align::right);
-        chips.push_back(ui::mini_type_icon(si.type, cx + 4, 130));
-
-        // types that hit it super effectively
-        int count = 0;
-        for(int t = 0; t < ptype::count; ++t)
-        {
-            count += type_effectiveness[t][si.type] > 100;
-        }
-        int width = 24 + count * 9;
-        int x = cx - width / 2;
-        weak_labels[i].set(x, 140, count ? "weak" : "weak  -");
-        int c = 0;
-        for(int t = 0; t < ptype::count && ! chips.full(); ++t)
-        {
-            if(type_effectiveness[t][si.type] > 100)
-            {
-                chips.push_back(ui::mini_type_icon(t, x + 24 + c * 9, 140));
-                ++c;
-            }
-        }
-    }
-
-    footer.set(120, 151, "A: battle!   START: party / lead", ui::align::center);
-    ui::wait_frames(1);
-
-    int frame = 0;
-    while(true)
-    {
-        ++frame;
-        trainer_sprite->set_tiles(gen::trainer_sprites[node.trainer]->tiles_item(), (frame / 24) % 2);
-
-        for(int i = 0; i < node.team_size; ++i)
-        {
-            creatures[i].update();
-        }
-
-        bn::core::update();
-
-        if(bn::keypad::a_pressed())
-        {
-            return 1;
-        }
-
-        if(bn::keypad::start_pressed())
-        {
-            return 2;
-        }
-    }
-}
-
+// Versus screen before a fight: your party on the left, the trainer and its team on the right,
+// split by a slash with "VS" in the middle. The player picks the creature that goes out first.
 void trainer_preview(const map_node& node, int floor)
 {
-    if(node.trainer < 0 || node.team_size <= 0)
+    if(node.trainer < 0 || node.team_size <= 0 || g_run.party_count <= 0)
     {
         return;
     }
 
-    while(trainer_preview_once(node, floor) == 2)
+    ui::wait_frames(1);
+
     {
+        bn::regular_bg_ptr bg = bn::regular_bg_items::vs_bg.create_bg(8, 48);
+        bg.set_priority(3);
+        bn::blending::set_transparency_alpha(bn::fixed(0.35));
+
+        // every portrait is drawn at half size (the art is 32x32 doubled, so this is pixel exact)
+        bn::sprite_affine_mat_ptr half = bn::sprite_affine_mat_ptr::create();
+        half.set_scale(bn::fixed(0.5));
+
+        const gen::trainer_info& tr = gen::trainers[node.trainer];
+
+        // ---- right: the trainer and its team
+        bn::sprite_ptr trainer_sprite = gen::trainer_sprites[node.trainer]->create_sprite(ui::tl(204, 2, 32, 32));
+        trainer_sprite.set_bg_priority(1);
+        trainer_sprite.set_affine_mat(half);
+
+        ui::text_line trainer_lines[3];
+        trainer_lines[0].set(200, 3, node.kind == node_kind::boss ? "ACT BOSS" :
+                                     node.kind == node_kind::elite ? "ELITE" : "TRAINER", ui::align::right);
+        bn::string<32> full = tr.cls;
+        full.append(" ");
+        full.append(tr.names[node.trainer_name]);
+        if(ui::small_text().width(full) <= 72)
+        {
+            trainer_lines[1].set(200, 13, full, ui::align::right);
+        }
+        else
+        {
+            trainer_lines[1].set(200, 13, tr.cls, ui::align::right);
+            trainer_lines[2].set(200, 23, tr.names[node.trainer_name], ui::align::right);
+        }
+
+        ui::creature_sprite enemies[max_team];
+        ui::text_line enemy_names[max_team];
+        ui::text_line enemy_levels[max_team];
+        ui::text_line enemy_weak[max_team];
+        bn::vector<bn::sprite_ptr, 24> chips;
+        int level = g_run.enemy_level(g_run.depth(floor), node.kind);
+        int top = 38 + (max_team - node.team_size) * 18;   // centred on the VS badge
+
+        for(int i = 0; i < node.team_size; ++i)
+        {
+            int species = node.team[i];
+            const species_info& si = species_of(species);
+            int y = top + i * 36;
+            dex_record_seen(species);
+
+            enemies[i].create(species, 134 + 16, y + 16);
+            enemies[i].sprite()->set_affine_mat(half);
+            enemy_names[i].set(170, y + 1, si.name);
+
+            bn::string<8> lv = "Lv";
+            lv.append(bn::to_string<4>(level));
+            enemy_levels[i].set(170, y + 11, lv);
+            chips.push_back(ui::mini_type_icon(si.type, 172 + ui::small_text().width(lv), y + 11));
+
+            enemy_weak[i].set(170, y + 21, "weak");
+            int n = 0;
+            for(int t = 0; t < ptype::count && ! chips.full(); ++t)
+            {
+                if(type_effectiveness[t][si.type] > 100)
+                {
+                    chips.push_back(ui::mini_type_icon(t, 194 + n * 9, y + 21));
+                    ++n;
+                }
+            }
+        }
+
+        // ---- left: your party
+        ui::text_line you;
+        ui::text_line pick;
+        you.set(6, 4, "YOU", ui::align::left, true);
+        pick.set(6, 22, "Pick your lead");
+
+        ui::creature_sprite party[max_party];
+        bn::optional<bn::sprite_ptr> faint_marks[max_party];
+        auto cell_x = [](int i) { return 6 + (i % 3) * 34; };
+        auto cell_y = [](int i) { return 36 + (i / 3) * 34; };
+
+        for(int i = 0; i < g_run.party_count; ++i)
+        {
+            const member& m = g_run.party[i];
+            party[i].create(m.species, cell_x(i) + 16, cell_y(i) + 16);
+            party[i].sprite()->set_affine_mat(half);
+
+            if(m.hp <= 0)
+            {
+                party[i].sprite()->set_blending_enabled(true);
+                faint_marks[i] = ui::icon(ui::icon_faint, cell_x(i) + 8, cell_y(i) + 8);
+            }
+        }
+
+        int selected = g_run.lead;
+        if(selected >= g_run.party_count || g_run.party[selected].hp <= 0)
+        {
+            for(selected = 0; selected < g_run.party_count - 1 && g_run.party[selected].hp <= 0; ++selected)
+            {
+            }
+        }
+
+        bn::sprite_ptr frame = bn::sprite_items::select_frame.create_sprite(ui::tl(0, 0, 32, 32));
+        frame.set_bg_priority(0);
+
+        ui::text_line detail_name;
+        ui::text_line detail_weak;
+        ui::bar detail_bar;
+        bn::vector<bn::sprite_ptr, 8> detail_chips;
+
+        ui::text_line vs;
+        ui::text_line footer;
+        vs.set(120, 72, "VS", ui::align::center, true);
+        footer.set(120, 150, "Arrows: pick your lead    A: battle!", ui::align::center);
+
+        int shown = -1;
+        int counter = 0;
         ui::wait_frames(1);
-        party_scene();
+
+        while(true)
+        {
+            // pick: a 3-column grid
+            int count = g_run.party_count;
+            int col = selected % 3;
+            int row = selected / 3;
+            int rows = (count + 2) / 3;
+
+            if(bn::keypad::left_pressed())
+            {
+                selected = (selected + count - 1) % count;
+            }
+            else if(bn::keypad::right_pressed())
+            {
+                selected = (selected + 1) % count;
+            }
+            else if((bn::keypad::up_pressed() || bn::keypad::down_pressed()) && rows > 1)
+            {
+                row = 1 - row;
+                selected = row * 3 + col < count ? row * 3 + col : count - 1;
+            }
+
+            if(selected != shown)
+            {
+                shown = selected;
+                const member& m = g_run.party[selected];
+                const species_info& si = species_of(m.species);
+
+                frame.set_position(ui::tl(cell_x(selected), cell_y(selected), 32, 32));
+
+                bn::string<32> name = si.name;
+                name.append(" Lv");
+                name.append(bn::to_string<4>(m.level));
+                if(m.hp <= 0)
+                {
+                    name.append("  FAINTED");
+                }
+                detail_name.set(6, 110, name);
+
+                detail_chips.clear();
+                detail_chips.push_back(ui::mini_type_icon(si.type, 6, 121));
+                detail_bar.create(18, 121, 6);
+                detail_bar.set(m.hp, member_max_hp(m));
+
+                detail_weak.set(6, 131, "weak");
+                int n = 0;
+                for(int t = 0; t < ptype::count && ! detail_chips.full(); ++t)
+                {
+                    if(type_effectiveness[t][si.type] > 100)
+                    {
+                        detail_chips.push_back(ui::mini_type_icon(t, 30 + n * 9, 131));
+                        ++n;
+                    }
+                }
+            }
+
+            ++counter;
+            frame.set_tiles(bn::sprite_items::select_frame.tiles_item(), (counter / 16) % 2);
+
+            for(int i = 0; i < count; ++i)
+            {
+                party[i].update();
+            }
+            for(int i = 0; i < node.team_size; ++i)
+            {
+                enemies[i].update();
+            }
+            trainer_sprite.set_tiles(gen::trainer_sprites[node.trainer]->tiles_item(), (counter / 24) % 2);
+
+            bn::core::update();
+
+            if(bn::keypad::a_pressed() && g_run.party[selected].hp > 0)
+            {
+                g_run.lead = selected;
+                break;
+            }
+        }
+
+        bn::blending::set_transparency_alpha(1);
     }
 
     ui::wait_frames(1);

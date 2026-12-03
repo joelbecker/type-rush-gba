@@ -437,6 +437,33 @@ def gen_cursor():
     write_json(os.path.join(GFX, 'cursor.json'), {'type': 'sprite', 'height': 16})
 
 
+def gen_select_frame():
+    # 32x32, two frames: corner brackets around a 32x32 portrait (the VS screen's lead picker)
+    pal = [TRANSPARENT, (255, 236, 120), (40, 30, 20)]
+    pix = []
+    for fr in range(2):
+        g = [[0] * 32 for _ in range(32)]
+        inset = fr
+        L = 7
+        for (cx, cy, dx, dy) in ((inset, inset, 1, 1), (31 - inset, inset, -1, 1),
+                                 (inset, 31 - inset, 1, -1), (31 - inset, 31 - inset, -1, -1)):
+            for i in range(L):
+                for th in range(2):
+                    g[cy + dy * th][cx + dx * i] = 1
+                    g[cy + dy * i][cx + dx * th] = 1
+        out = [row[:] for row in g]
+        for y in range(32):
+            for x in range(32):
+                if g[y][x] == 0:
+                    for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nx, ny = x + ddx, y + ddy
+                        if 0 <= nx < 32 and 0 <= ny < 32 and g[ny][nx] == 1:
+                            out[y][x] = 2
+        pix += out
+    write_bmp(os.path.join(GFX, 'select_frame.bmp'), 32, 64, pix, [gba(c) for c in pal])
+    write_json(os.path.join(GFX, 'select_frame.json'), {'type': 'sprite', 'height': 32})
+
+
 BAR_COLORS = [((72, 216, 96), (32, 120, 48)),    # green
               ((248, 208, 48), (160, 120, 16)),  # yellow
               ((240, 72, 56), (140, 32, 24)),    # red
@@ -906,6 +933,54 @@ def gen_backdrop():
     write_json(os.path.join(GFX, 'menu_bg.json'), {'type': 'regular_bg', 'bpp_mode': 'bpp_4'})
 
 
+# ------------------------------------------------------------------ versus screen
+
+def slash_x(y):
+    """Centre of the VS slash on screen row y (shared with the C++ layout: 120 at y = 80)."""
+    return 120 + (80 - y) // 10
+
+
+def gen_vs_bg():
+    # 256x256 regular BG: the player's half (blue) on the left, the trainer's half (red) on the
+    # right, split by a slanted slash with a round badge in the middle for the "VS" text.
+    W = H = 256
+    pal = [(0, 0, 0),
+           (20, 26, 60), (28, 36, 80), (44, 56, 112),     # 1-3 player side: checker dark/light, edge
+           (60, 20, 30), (80, 28, 40), (120, 44, 56),     # 4-6 trainer side
+           (248, 240, 200), (16, 12, 24), (240, 200, 64),  # 7 slash light, 8 outline, 9 badge rim
+           (40, 30, 56)]                                  # 10 badge fill
+    pix = [[0] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            cx = slash_x(min(y, 159))
+            checker = ((x // 16) + (y // 16)) % 2
+            if x < cx:
+                v = 1 + checker
+            else:
+                v = 4 + checker
+            d = x - cx
+            if abs(d) <= 1:
+                v = 7
+            elif abs(d) <= 3:
+                v = 8
+            elif abs(d) <= 5:
+                v = 3 if d < 0 else 6
+            pix[y][x] = v
+    # badge behind "VS"
+    bx, by, r = 120, 80, 15
+    for y in range(by - r - 1, by + r + 2):
+        for x in range(bx - r - 1, bx + r + 2):
+            d = ((x - bx) ** 2 + (y - by) ** 2) ** 0.5
+            if d <= r - 2:
+                pix[y][x] = 10
+            elif d <= r:
+                pix[y][x] = 9
+            elif d <= r + 1.2:
+                pix[y][x] = 8
+    write_bmp(os.path.join(GFX, 'vs_bg.bmp'), W, H, pix, [gba(c) for c in pal])
+    write_json(os.path.join(GFX, 'vs_bg.json'), {'type': 'regular_bg', 'bpp_mode': 'bpp_4'})
+
+
 # ------------------------------------------------------------------ C++ headers
 
 def gen_headers(tile_count):
@@ -986,10 +1061,12 @@ def main():
     gen_creatures()
     gen_trainers()
     gen_cursor()
+    gen_select_frame()
     gen_bar()
     gen_icons()
     gen_mini_types()
     gen_backdrop()
+    gen_vs_bg()
     gen_headers(n)
     print('assets generated: %d block tiles, %d creatures' % (n, len(ROSTER)))
 
