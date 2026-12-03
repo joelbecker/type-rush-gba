@@ -28,6 +28,7 @@ public:
     void set(int x, int y, const bn::string_view& text, align a = align::left, bool big = false);
     void clear() { _sprites.clear(); }
     void set_visible(bool visible);
+    void move_y(int dy);   // shifts the existing sprites, without regenerating the text
     bool empty() const { return _sprites.empty(); }
 
 private:

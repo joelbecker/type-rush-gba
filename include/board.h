@@ -92,7 +92,8 @@ public:
     int active_type = 0;
     int max_distinct = 7;
     int garbage_type = 0;
-    int garbage_type_weight = 4;
+    int garbage_type_weight = 4;         // broken garbage: x10 bonus weight for garbage_type
+    int garbage_colorless_weight = 2;    // broken garbage: x10 bonus weight for colorless
     int rise_rate = 12;          // 1/256 px per frame
     int grace_frames = 150;      // frames at the top before an overflow
     int stop_percent = 100;      // scales the rise pause after combos / chains

@@ -47,6 +47,8 @@ enum setting_id : int
     set_map_rest,
     set_map_rewards_in_row,
     set_map_elite_from,
+    // added later: kept at the end so saved settings still load
+    set_garbage_colorless_weight,
     setting_count
 };
 

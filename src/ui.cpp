@@ -56,6 +56,14 @@ void text_line::set_visible(bool visible)
     }
 }
 
+void text_line::move_y(int dy)
+{
+    for(bn::sprite_ptr& s : _sprites)
+    {
+        s.set_y(s.y() + dy);
+    }
+}
+
 void bar::create(int x, int y, int segments)
 {
     _segments.clear();

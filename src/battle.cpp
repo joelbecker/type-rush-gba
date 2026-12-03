@@ -335,6 +335,7 @@ void battle::_setup()
     _board.stop_percent = S(set_stop_time);
     _board.raise_speed = S(set_manual_raise);
     _board.garbage_type_weight = S(set_garbage_type_weight);
+    _board.garbage_colorless_weight = S(set_garbage_colorless_weight);
     _board.init(g_run.rand(), S(set_start_blocks));
 
     // graphics

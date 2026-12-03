@@ -1,0 +1,41 @@
+#ifndef BN_SPRITE_ITEMS_CR_IRONCLAD_H
+#define BN_SPRITE_ITEMS_CR_IRONCLAD_H
+
+#include "bn_sprite_item.h"
+
+//{{BLOCK(cr_ironclad_bn_gfx)
+
+//======================================================================
+//
+//	cr_ironclad_bn_gfx, 64x128@4, 
+//	+ palette 16 entries, not compressed
+//	+ 128 tiles Metatiled by 8x8 not compressed
+//	Total size: 32 + 4096 = 4128
+//
+//	Exported by Cearn's GBA Image Transmogrifier, v0.9.2
+//	( http://www.coranac.com/projects/#grit )
+//
+//======================================================================
+
+#ifndef GRIT_CR_IRONCLAD_BN_GFX_H
+#define GRIT_CR_IRONCLAD_BN_GFX_H
+
+#define cr_ironclad_bn_gfxTilesLen 4096
+extern const bn::tile cr_ironclad_bn_gfxTiles[128];
+
+#define cr_ironclad_bn_gfxPalLen 32
+extern const bn::color cr_ironclad_bn_gfxPal[16];
+
+#endif // GRIT_CR_IRONCLAD_BN_GFX_H
+
+//}}BLOCK(cr_ironclad_bn_gfx)
+
+namespace bn::sprite_items
+{
+    constexpr inline sprite_item cr_ironclad(sprite_shape_size(sprite_shape::SQUARE, sprite_size::HUGE), 
+            sprite_tiles_item(span<const tile>(cr_ironclad_bn_gfxTiles, 128), bpp_mode::BPP_4, compression_type::NONE, 2), 
+            sprite_palette_item(span<const color>(cr_ironclad_bn_gfxPal, 16), bpp_mode::BPP_4, compression_type::NONE));
+}
+
+#endif
+

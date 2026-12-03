@@ -1,4 +1,7 @@
+#include "bn_assert.h"
 #include "bn_core.h"
+#include "bn_log.h"
+#include "bn_log_level.h"
 
 #include "scenes.h"
 #include "settings.h"
@@ -49,6 +52,7 @@ void play_run(uint32_t seed)
         g_run.lane = l;
         map_node& node = g_run.map[f][l];
         node.visited = true;
+        BN_LOG("node: floor ", f + 1, " lane ", l, " kind ", int(node.kind));
 
         switch(node.kind)
         {
@@ -97,14 +101,24 @@ void play_run(uint32_t seed)
 
 }
 
+// Butano shows an assert's message on screen only. Mark it in the mGBA log too, so a log read
+// after the session shows that one fired; a build with STACKTRACE (`just debug`) follows this
+// line with the call chain.
+static void log_assert()
+{
+    BN_LOG_LEVEL(bn::log_level::ERROR, "ASSERT failed (message on screen)");
+}
+
 int main()
 {
     bn::core::init();
+    bn::assert::set_callback(log_assert);
     settings_load();
 
     while(true)
     {
         uint32_t seed = title_scene();
+        BN_LOG("run start: seed ", seed);
         play_run(seed);
     }
 }

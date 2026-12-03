@@ -53,6 +53,7 @@ const setting_def setting_defs[setting_count] = {
     { "Map: rest (fr)",           1,   0,  10,  1, "Relative share of rest nodes" },
     { "Map: rewards in a row",    1,   1,   4,  1, "Max non-battle nodes in a row" },
     { "Map: elites from floor",   5,   2,  11,  1, "First floor that can have elites" },
+    { "Colorless in garbage",     2,   0,  10,  1, "Weight of colorless in broken garbage" },
 };
 
 void settings_reset()
@@ -107,9 +108,24 @@ void settings_scene()
     ui::text_line title;
     ui::text_line footer;
     ui::text_line help;
+    // Each setting i is drawn in slot i % visible_rows, so the visible rows always use distinct
+    // slots. Scrolling by one moves the slots that stay on screen and regenerates only the one that
+    // comes in. Redrawing everything in one frame would run out of sprite tile items: Butano frees
+    // a text sprite's tiles only at the next bn::core::update(), so old and new text would coexist.
     ui::text_line names[visible_rows];
     ui::text_line values[visible_rows];
+    int shown_setting[visible_rows];   // setting drawn in each slot, -1 for none
+    int shown_value[visible_rows];
+    int shown_y[visible_rows];
+    int shown_help = -1;
     bn::optional<bn::sprite_ptr> marker;
+
+    for(int s = 0; s < visible_rows; ++s)
+    {
+        shown_setting[s] = -1;
+        shown_value[s] = 0;
+        shown_y[s] = 0;
+    }
 
     title.set(120, 2, "DIFFICULTY SETTINGS", ui::align::center);
     footer.set(120, 150, "</>: adjust  SEL: defaults  START: go", ui::align::center);
@@ -161,34 +177,84 @@ void settings_scene()
             if(index < scroll) scroll = index;
             if(index >= scroll + visible_rows) scroll = index - visible_rows + 1;
 
+            // Slots whose setting scrolls off: clear them. If many rows come in at once (wrapping
+            // from one end of the list to the other), let a frame pass so their tiles are freed
+            // before new text is generated; the rows are blank for that one frame.
+            int incoming = 0;
+
+            for(int s = 0; s < visible_rows; ++s)
+            {
+                int i = shown_setting[s];
+                if(i >= 0 && (i < scroll || i >= scroll + visible_rows))
+                {
+                    names[s].clear();
+                    values[s].clear();
+                    shown_setting[s] = -1;
+                }
+            }
+
+            for(int r = 0; r < visible_rows && scroll + r < setting_count; ++r)
+            {
+                if(shown_setting[(scroll + r) % visible_rows] < 0)
+                {
+                    ++incoming;
+                }
+            }
+
+            if(incoming > 2)
+            {
+                bn::core::update();
+            }
+
             for(int r = 0; r < visible_rows; ++r)
             {
                 int i = scroll + r;
                 if(i >= setting_count)
                 {
-                    names[r].clear();
-                    values[r].clear();
-                    continue;
+                    break;
                 }
 
+                int s = i % visible_rows;
+                int y = top + r * row_h;
                 const setting_def& d = setting_defs[i];
-                names[r].set(18, top + r * row_h, d.name);
+                int value = g_settings.values[i];
 
-                bn::string<16> v = bn::to_string<8>(g_settings.values[i]);
-                if(g_settings.values[i] != d.def)
+                if(shown_setting[s] != i)
                 {
-                    v.append(" *");
+                    names[s].set(18, y, d.name);
                 }
-                values[r].set(232, top + r * row_h, v, ui::align::right);
+                else if(shown_y[s] != y)
+                {
+                    names[s].move_y(y - shown_y[s]);
+                    values[s].move_y(y - shown_y[s]);
+                }
+
+                if(shown_setting[s] != i || shown_value[s] != value)
+                {
+                    bn::string<16> v = bn::to_string<8>(value);
+                    if(value != d.def)
+                    {
+                        v.append(" *");
+                    }
+                    values[s].set(232, y, v, ui::align::right);
+                }
+
+                shown_setting[s] = i;
+                shown_value[s] = value;
+                shown_y[s] = y;
             }
 
             marker = ui::icon(ui::icon_arrow_r, 0, top + (index - scroll) * row_h - 4);
 
-            bn::string<64> h = setting_defs[index].help;
-            h.append("  (def ");
-            h.append(bn::to_string<8>(setting_defs[index].def));
-            h.append(")");
-            help.set(120, 138, h, ui::align::center);
+            if(shown_help != index)
+            {
+                shown_help = index;
+                bn::string<64> h = setting_defs[index].help;
+                h.append("  (def ");
+                h.append(bn::to_string<8>(setting_defs[index].def));
+                h.append(")");
+                help.set(120, 138, h, ui::align::center);
+            }
         }
 
         bn::core::update();

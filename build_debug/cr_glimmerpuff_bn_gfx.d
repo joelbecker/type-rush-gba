@@ -1,0 +1,1 @@
+cr_glimmerpuff_bn_gfx.o: cr_glimmerpuff_bn_gfx.s

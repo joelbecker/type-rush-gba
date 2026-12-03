@@ -5,6 +5,7 @@
 #include "bn_blending.h"
 #include "bn_core.h"
 #include "bn_keypad.h"
+#include "bn_log.h"
 #include "bn_memory.h"
 #include "bn_regular_bg_items_menu_bg.h"
 #include "bn_regular_bg_map_cell_info.h"
@@ -14,6 +15,8 @@
 #include "bn_regular_bg_tiles_ptr.h"
 #include "bn_string.h"
 #include "bn_tile.h"
+#include "bn_timer.h"
+#include "bn_timers.h"
 #include "bn_unique_ptr.h"
 #include "bn_vector.h"
 
@@ -147,15 +150,22 @@ struct path_layer
         }
     }
 
-    void disc(int cx, int cy, int r, int c)
+    // A node: outline, status ring and inner disc, drawn in one pass (the same pixels as three
+    // nested discs drawn largest first).
+    void node(int cx, int cy, int r_outline, int r_ring, int r_disc, int ring_color)
     {
-        for(int dy = -r; dy <= r; ++dy)
+        int outline_sq = r_outline * r_outline + r_outline;
+        int ring_sq = r_ring * r_ring + r_ring;
+        int disc_sq = r_disc * r_disc + r_disc;
+
+        for(int dy = -r_outline; dy <= r_outline; ++dy)
         {
-            for(int dx = -r; dx <= r; ++dx)
+            for(int dx = -r_outline; dx <= r_outline; ++dx)
             {
-                if(dx * dx + dy * dy <= r * r + r)
+                int d = dx * dx + dy * dy;
+                if(d <= outline_sq)
                 {
-                    plot(cx + dx, cy + dy, c);
+                    plot(cx + dx, cy + dy, d <= disc_sq ? c_disc : d <= ring_sq ? ring_color : c_outline);
                 }
             }
         }
@@ -224,14 +234,16 @@ public:
 
         if(bn::keypad::up_pressed() && _candidate_count > 1)
         {
+            int old_selected = _selected;
             _selected = (_selected + _candidate_count - 1) % _candidate_count;
-            _redraw();
+            _redraw_selection(old_selected);
             _update_info();
         }
         else if(bn::keypad::down_pressed() && _candidate_count > 1)
         {
+            int old_selected = _selected;
             _selected = (_selected + 1) % _candidate_count;
-            _redraw();
+            _redraw_selection(old_selected);
             _update_info();
         }
 
@@ -420,8 +432,15 @@ private:
         return c_ring_unreachable;
     }
 
+    // Logs how long a redraw took, as a percentage of one frame (over 100 drops frames).
+    static void _log_redraw_time(const char* what, const bn::timer& timer)
+    {
+        BN_LOG("map: ", what, " ", (timer.elapsed_ticks() * 100) / bn::timers::ticks_per_frame(), "% of a frame");
+    }
+
     void _redraw()
     {
+        bn::timer timer;
         path_layer& p = *_layer;
         p.clear();
 
@@ -470,25 +489,64 @@ private:
         {
             for(int l = 0; l < map_lanes; ++l)
             {
-                if(g_run.map[f][l].kind == node_kind::none)
+                if(g_run.map[f][l].kind != node_kind::none)
                 {
-                    continue;
+                    _draw_node(f, l);
                 }
-
-                int x = node_x(f);
-                int y = node_y(f, l);
-                int ring = _ring_color(f, l);
-                bool big = ring == c_ring_current || ring == c_ring_selected || ring == c_ring_candidate;
-                p.disc(x, y, big ? 13 : 11, c_outline);
-                p.disc(x, y, big ? 12 : 10, ring);
-                p.disc(x, y, big ? 9 : 8, c_disc);
             }
         }
 
+        _upload();
+        _log_redraw_time("full redraw", timer);
+    }
+
+    // Picking another candidate changes only the two links from the current node (the old and
+    // the new choice) and the candidates' rings, so redraw just those instead of the whole layer.
+    // The changed links are drawn over everything but the new selection (as in _redraw), and
+    // every disc they can touch is drawn again on top.
+    void _redraw_selection(int old_selected)
+    {
+        bn::timer timer;
+        path_layer& p = *_layer;
+
+        if(g_run.floor >= 0)
+        {
+            int f = g_run.floor;
+            int l = g_run.lane;
+            int old_lane = _candidates[old_selected];
+            int new_lane = _candidates[_selected];
+            p.line(node_x(f), node_y(f, l), node_x(f + 1), node_y(f + 1, old_lane), 1,
+                   _link_color(f, l, old_lane));
+            p.line(node_x(f), node_y(f, l), node_x(f + 1), node_y(f + 1, new_lane), 1,
+                   _link_color(f, l, new_lane));
+            _draw_node(f, l);
+        }
+
+        for(int i = 0; i < _candidate_count; ++i)
+        {
+            _draw_node(_next_floor, _candidates[i]);
+        }
+
+        _upload();
+        _log_redraw_time("selection redraw", timer);
+    }
+
+    void _draw_node(int f, int l)
+    {
+        path_layer& p = *_layer;
+        int x = node_x(f);
+        int y = node_y(f, l);
+        int ring = _ring_color(f, l);
+        bool big = ring == c_ring_current || ring == c_ring_selected || ring == c_ring_candidate;
+        p.node(x, y, big ? 13 : 11, big ? 12 : 10, big ? 9 : 8, ring);
+    }
+
+    void _upload()
+    {
         bn::optional<bn::span<bn::tile>> vram = _tiles->vram();
         if(vram)
         {
-            bn::memory::copy(p.tiles[0], layer_tile_count, (*vram)[0]);
+            bn::memory::copy(_layer->tiles[0], layer_tile_count, (*vram)[0]);
         }
     }
 

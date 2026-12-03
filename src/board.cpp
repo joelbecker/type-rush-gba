@@ -801,7 +801,10 @@ void board::_convert_garbage(int gid)
 
     for(int x = p.x; x < p.x + p.w; ++x)
     {
-        // enemy-flavoured sampling: the garbage type is heavily favoured
+        // The normal spawn weights, skewed toward the enemy's own type and a little toward
+        // colorless, never giving a type that is super effective against the enemy, except the
+        // enemy's own type (dragon garbage still gives dragon blocks, which hit dragons hard).
+        // The two bonuses apply even when the board is at its distinct-type cap.
         int total = 0;
         int w[ptype::count];
         for(int t = 0; t < ptype::count; ++t)
@@ -813,11 +816,15 @@ void board::_convert_garbage(int gid)
             }
             if(t == garbage_type)
             {
-                w[t] = garbage_type_weight * 4;
+                w[t] += garbage_type_weight * 10;
             }
-            else
+            if(t == ptype::colorless)
             {
-                w[t] = w[t] * 2;
+                w[t] += garbage_colorless_weight * 10;
+            }
+            if(t != garbage_type && type_effectiveness[t][garbage_type] > 100)
+            {
+                w[t] = 0;
             }
             total += w[t];
         }

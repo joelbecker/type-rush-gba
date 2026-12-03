@@ -41,15 +41,15 @@ namespace eff_detail
 
 constexpr int type_effectiveness[ptype::count][ptype::count] = {
     //            GRS          FIR          WTR          LGT          PSY          FGT          DRK          MTL          FRY          DRG          CLR
-    /* GRS */ { eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N },
+    /* GRS */ { eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N },
     /* FIR */ { eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::N, eff_detail::R, eff_detail::N },
-    /* WTR */ { eff_detail::R, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N },
+    /* WTR */ { eff_detail::R, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N },
     /* LGT */ { eff_detail::R, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::S },
     /* PSY */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N },
-    /* FGT */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S },
+    /* FGT */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S },
     /* DRK */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N },
     /* MTL */ { eff_detail::N, eff_detail::R, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::S, eff_detail::N, eff_detail::N },
-    /* FRY */ { eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S, eff_detail::N },
+    /* FRY */ { eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::N },
     /* DRG */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::N },
     /* CLR */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N },
 };
