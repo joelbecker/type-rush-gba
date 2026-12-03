@@ -8,6 +8,7 @@
 #include "bn_string.h"
 #include "bn_vector.h"
 
+#include "dex.h"
 #include "gen_sprites.h"
 #include "ui.h"
 
@@ -287,17 +288,19 @@ void message_scene(const char* line1, const char* line2, int species)
     }
 }
 
-uint32_t title_scene()
+title_choice title_scene(uint32_t& seed, bool show_menu)
 {
     bn::regular_bg_ptr bg = menu_bg();
     ui::text_line title;
     ui::text_line sub;
     ui::text_line press;
-    ui::text_line credits;
+    ui::text_line items[2];
+    ui::text_line dex_count;
     ui::creature_sprite c1;
     ui::creature_sprite c2;
     ui::creature_sprite c3;
     bn::vector<bn::sprite_ptr, ptype::count> blocks;
+    bn::optional<bn::sprite_ptr> cursor;
 
     title.set(120, 14, "TYPE  RUSH", ui::align::center, true);
     sub.set(120, 34, "a panel-swap roguelike", ui::align::center);
@@ -306,34 +309,64 @@ uint32_t title_scene()
         blocks.push_back(ui::block_icon(t, 26 + t * 17, 48));
     }
 
-    c1.create(gen::species_count > 6 ? 6 : 0, 56, 100);
-    c2.create(gen::species_count > 36 ? 36 : 0, 120, 96);
-    c3.create(gen::species_count > 11 ? 11 : 0, 184, 100, true);
+    c1.create(gen::species_count > 6 ? 6 : 0, 56, 96);
+    c2.create(gen::species_count > 36 ? 36 : 0, 120, 92);
+    c3.create(gen::species_count > 11 ? 11 : 0, 184, 96, true);
 
     uint32_t counter = 0;
+    int selected = show_menu ? 1 : 0;
+    bool menu = false;
     ui::wait_frames(1);
 
     while(true)
     {
         ++counter;
-        if((counter / 30) % 2 == 0)
+
+        if(! menu)
         {
-            press.set(120, 138, "PRESS START", ui::align::center);
+            if((counter / 30) % 2 == 0)
+            {
+                press.set(120, 136, "PRESS START", ui::align::center);
+            }
+            else
+            {
+                press.clear();
+            }
+
+            if(show_menu || bn::keypad::start_pressed() || bn::keypad::a_pressed())
+            {
+                menu = true;
+                press.clear();
+                items[0].set(120, 128, "NEW RUN", ui::align::center);
+                items[1].set(120, 140, "T-MON DEX", ui::align::center);
+                bn::string<24> count = bn::to_string<4>(dex_caught_count());
+                count.append("/");
+                count.append(bn::to_string<4>(gen::species_count));
+                dex_count.set(176, 140, count);
+                ui::wait_frames(1);
+                continue;
+            }
         }
         else
         {
-            press.clear();
+            if(bn::keypad::up_pressed() || bn::keypad::down_pressed())
+            {
+                selected = 1 - selected;
+            }
+
+            cursor = ui::icon(ui::icon_arrow_r, 70, 124 + selected * 12);
+
+            if(bn::keypad::start_pressed() || bn::keypad::a_pressed())
+            {
+                seed = counter * 2654435761u + 12345u;
+                return selected == 0 ? title_choice::new_run : title_choice::dex;
+            }
         }
 
         c1.update();
         c2.update();
         c3.update();
         bn::core::update();
-
-        if(bn::keypad::start_pressed() || bn::keypad::a_pressed())
-        {
-            return counter * 2654435761u + 12345u;
-        }
     }
 }
 
@@ -370,6 +403,7 @@ void starter_scene()
         {
             types[count] = type;
             options[count] = { pool[i], 5 };
+            dex_record_seen(pool[i]);
             ++count;
         }
     }
@@ -379,6 +413,7 @@ void starter_scene()
     int chosen = pick_carousel(cfg, options, count);
     g_run.add_member(options[chosen].species, 5);
     g_run.lead = 0;
+    dex_record_caught(options[chosen].species);
 }
 
 void catch_scene()
@@ -434,6 +469,7 @@ void catch_scene()
         chosen_species[n] = s;
         options[n] = { s, level };
         ++n;
+        dex_record_seen(s);
     }
 
     carousel_config cfg;
@@ -469,6 +505,7 @@ void catch_scene()
     }
 
     g_run.add_member(options[chosen].species, options[chosen].level);
+    dex_record_caught(options[chosen].species);
     message_scene("Joined the party!", species_of(options[chosen].species).name, options[chosen].species);
 }
 
@@ -562,6 +599,7 @@ void evolve_scene()
     member& m = g_run.party[options[chosen].member_index];
     int old_max = member_max_hp(m);
     m.species = options[chosen].species;
+    dex_record_caught(m.species);
     m.hp += member_max_hp(m) - old_max;
     if(m.hp <= 0)
     {

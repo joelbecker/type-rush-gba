@@ -3,6 +3,7 @@
 #include "bn_log.h"
 #include "bn_log_level.h"
 
+#include "dex.h"
 #include "scenes.h"
 #include "settings.h"
 #include "bn_string.h"
@@ -114,10 +115,22 @@ int main()
     bn::core::init();
     bn::assert::set_callback(log_assert);
     settings_load();
+    dex_load();
+    bool show_menu = false;
 
     while(true)
     {
-        uint32_t seed = title_scene();
+        uint32_t seed = 0;
+        title_choice choice = title_scene(seed, show_menu);
+
+        if(choice == title_choice::dex)
+        {
+            dex_scene();
+            show_menu = true;
+            continue;
+        }
+
+        show_menu = false;
         BN_LOG("run start: seed ", seed);
         play_run(seed);
     }

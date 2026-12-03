@@ -20,6 +20,7 @@
 #include "bn_unique_ptr.h"
 
 #include "board.h"
+#include "dex.h"
 #include "settings.h"
 #include "gen_sprites.h"
 #include "ui.h"
@@ -298,6 +299,7 @@ void battle::_setup()
     _enemy_hp = _enemy_max_hp;
 
     const species_info& es = species_of(_enemy_species);
+    dex_record_seen(_enemy_species);
     _enemy_period = (60 * (11 - es.spd / 20) * S(set_attack_delay)) / 100 - _floor * S(set_attack_per_floor);
     if(kind == node_kind::elite)
     {

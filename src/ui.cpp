@@ -229,6 +229,50 @@ bn::sprite_ptr block_icon(int type, int x, int y)
     return s;
 }
 
+int wrap_text(const char* text, int max_width, bn::string<64>* lines, int max_lines)
+{
+    int count = 0;
+    bn::string<64> line;
+    const char* p = text;
+
+    while(*p && count < max_lines)
+    {
+        // next word
+        const char* end = p;
+        while(*end && *end != ' ')
+        {
+            ++end;
+        }
+
+        bn::string<64> candidate = line;
+        if(! candidate.empty())
+        {
+            candidate.push_back(' ');
+        }
+        for(const char* c = p; c < end && ! candidate.full(); ++c)
+        {
+            candidate.push_back(*c);
+        }
+
+        if(! line.empty() && small_text().width(candidate) > max_width)
+        {
+            lines[count++] = line;
+            line.clear();
+            continue;   // retry the same word on a new line
+        }
+
+        line = candidate;
+        p = *end ? end + 1 : end;
+    }
+
+    if(! line.empty() && count < max_lines)
+    {
+        lines[count++] = line;
+    }
+
+    return count;
+}
+
 bn::sprite_ptr mini_type_icon(int type, int x, int y)
 {
     bn::sprite_ptr s = bn::sprite_items::mini_types.create_sprite(tl(x, y, 8, 8), type);

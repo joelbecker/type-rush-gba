@@ -5,6 +5,7 @@
 #include "bn_optional.h"
 #include "bn_sprite_ptr.h"
 #include "bn_sprite_text_generator.h"
+#include "bn_string.h"
 #include "bn_string_view.h"
 #include "bn_vector.h"
 
@@ -106,6 +107,9 @@ private:
     text_line _labels[6];
     bn::vector<bn::sprite_ptr, 24> _icons;
 };
+
+// Splits text into lines no wider than max_width pixels (small font). Returns the line count.
+int wrap_text(const char* text, int max_width, bn::string<64>* lines, int max_lines);
 
 bn::sprite_ptr block_icon(int type, int x, int y);   // top-left coordinates
 bn::sprite_ptr mini_type_icon(int type, int x, int y);   // 8x8 chip, top-left coordinates

@@ -79,6 +79,15 @@
 #include "bn_sprite_items_orb_colorless.h"
 #include "bn_sprite_items_emb_colorless.h"
 #include "bn_sprite_items_orb_garbage.h"
+#include "bn_sprite_items_tr_rookie.h"
+#include "bn_sprite_items_tr_scout.h"
+#include "bn_sprite_items_tr_hiker.h"
+#include "bn_sprite_items_tr_ranger.h"
+#include "bn_sprite_items_tr_ace.h"
+#include "bn_sprite_items_tr_mystic.h"
+#include "bn_sprite_items_tr_warden_moss.h"
+#include "bn_sprite_items_tr_warden_flint.h"
+#include "bn_sprite_items_tr_warden_sol.h"
 
 namespace gen
 {
@@ -168,6 +177,18 @@ namespace gen
         &bn::sprite_items::emb_fairy,
         &bn::sprite_items::emb_dragon,
         &bn::sprite_items::emb_colorless,
+    };
+
+    constexpr const bn::sprite_item* trainer_sprites[] = {
+        &bn::sprite_items::tr_rookie,
+        &bn::sprite_items::tr_scout,
+        &bn::sprite_items::tr_hiker,
+        &bn::sprite_items::tr_ranger,
+        &bn::sprite_items::tr_ace,
+        &bn::sprite_items::tr_mystic,
+        &bn::sprite_items::tr_warden_moss,
+        &bn::sprite_items::tr_warden_flint,
+        &bn::sprite_items::tr_warden_sol,
     };
 
     constexpr int block_tile_count = 107;

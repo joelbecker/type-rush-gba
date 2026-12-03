@@ -65,6 +65,7 @@ struct species_info
     int stage;
     int evo[2];
     bool starter;
+    const char* lore;   // T-Mon Dex blurb
 };
 
 #endif
