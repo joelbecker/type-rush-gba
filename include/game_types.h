@@ -1,0 +1,70 @@
+#ifndef GAME_TYPES_H
+#define GAME_TYPES_H
+
+// Core data shared by the board logic and the game (no Butano dependency).
+
+namespace ptype
+{
+    enum : int
+    {
+        grass,
+        fire,
+        water,
+        lightning,
+        psychic,
+        fighting,
+        darkness,
+        metal,
+        fairy,
+        dragon,
+        colorless,
+        count
+    };
+}
+
+constexpr const char* type_names[ptype::count] = {
+    "GRASS", "FIRE", "WATER", "LIGHTNING", "PSYCHIC", "FIGHTING", "DARKNESS", "METAL", "FAIRY", "DRAGON", "COLORLESS"
+};
+
+constexpr const char* type_short_names[ptype::count] = {
+    "GRS", "FIR", "WTR", "LGT", "PSY", "FGT", "DRK", "MTL", "FRY", "DRG", "CLR"
+};
+
+// Effectiveness in percent: attacker type (row) vs defender type (column).
+// 200 = super effective, 50 = not very effective, 100 = neutral.
+namespace eff_detail
+{
+    constexpr int S = 200;
+    constexpr int N = 100;
+    constexpr int R = 50;
+}
+
+constexpr int type_effectiveness[ptype::count][ptype::count] = {
+    //            GRS          FIR          WTR          LGT          PSY          FGT          DRK          MTL          FRY          DRG          CLR
+    /* GRS */ { eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N },
+    /* FIR */ { eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::N, eff_detail::R, eff_detail::N },
+    /* WTR */ { eff_detail::R, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N },
+    /* LGT */ { eff_detail::R, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::S },
+    /* PSY */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N },
+    /* FGT */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S },
+    /* DRK */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N },
+    /* MTL */ { eff_detail::N, eff_detail::R, eff_detail::R, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::S, eff_detail::N, eff_detail::N },
+    /* FRY */ { eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::S, eff_detail::S, eff_detail::R, eff_detail::N, eff_detail::S, eff_detail::N },
+    /* DRG */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::R, eff_detail::S, eff_detail::N },
+    /* CLR */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N },
+};
+
+struct species_info
+{
+    const char* name;
+    int type;
+    int hp;
+    int atk;
+    int def;
+    int spd;
+    int stage;
+    int evo[2];
+    bool starter;
+};
+
+#endif

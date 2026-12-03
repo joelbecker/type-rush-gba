@@ -1,0 +1,86 @@
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+// Difficulty settings: editable before each run and saved to SRAM.
+// To add a setting: add an id here and a row in setting_defs (settings.cpp), then read it with S(...).
+
+enum setting_id : int
+{
+    // stack rising
+    set_rise_base,
+    set_rise_per_floor,
+    set_rise_ramp,
+    set_rise_ramp_secs,
+    set_manual_raise,
+    // enemy attacks
+    set_attack_delay,
+    set_attack_per_floor,
+    set_attack_min,
+    set_garbage_width_floors,
+    set_garbage_tall_floor,
+    set_garbage_tall_chance,
+    set_garbage_type_weight,
+    // board
+    set_types_start,
+    set_types_floors,
+    set_types_max,
+    set_start_blocks,
+    set_grace,
+    set_stop_time,
+    set_active_weight,
+    set_weak_weight,
+    // battle numbers
+    set_player_damage,
+    set_overflow_damage,
+    set_enemy_hp,
+    set_enemy_level,
+    set_switch_time,
+    // progression
+    set_levels_per_win,
+    set_heal_after_win,
+    set_elite_bonus_evolve,
+    // map mix (relative weights, like CSS "fr" units)
+    set_map_battle,
+    set_map_elite,
+    set_map_catch,
+    set_map_evolve,
+    set_map_rest,
+    set_map_rewards_in_row,
+    set_map_elite_from,
+    setting_count
+};
+
+struct setting_def
+{
+    const char* name;
+    int def;
+    int min;
+    int max;
+    int step;
+    const char* help;
+};
+
+extern const setting_def setting_defs[setting_count];
+
+struct settings_data
+{
+    int magic;
+    int count;
+    int values[setting_count];
+};
+
+extern settings_data g_settings;
+
+inline int S(setting_id id)
+{
+    return g_settings.values[id];
+}
+
+void settings_load();
+void settings_save();
+void settings_reset();
+
+// Edit screen. Returns when the player starts the run (settings are saved).
+void settings_scene();
+
+#endif

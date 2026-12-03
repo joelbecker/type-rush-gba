@@ -1,0 +1,1628 @@
+#include "scenes.h"
+
+#include "bn_bg_palette_items_block_palette.h"
+#include "bn_bg_tiles.h"
+#include "bn_core.h"
+#include "bn_keypad.h"
+#include "bn_memory.h"
+#include "bn_regular_bg_item.h"
+#include "bn_regular_bg_map_cell_info.h"
+#include "bn_regular_bg_map_ptr.h"
+#include "bn_regular_bg_ptr.h"
+#include "bn_regular_bg_tiles_items_block_tiles.h"
+#include "bn_regular_bg_items_backdrop.h"
+#include "bn_sprite_items_cursor.h"
+#include "bn_sprite_items_icons.h"
+#include "bn_bg_palette_ptr.h"
+#include "bn_sprite_tiles.h"
+#include "bn_sprites.h"
+#include "bn_string.h"
+#include "bn_unique_ptr.h"
+
+#include "board.h"
+#include "settings.h"
+#include "gen_sprites.h"
+#include "ui.h"
+
+namespace
+{
+
+constexpr int board_left = 8;
+constexpr int enemy_x = 200;
+constexpr int enemy_y = 62;
+constexpr int player_x = 142;
+constexpr int player_y = 94;
+constexpr int max_groups = 8;
+constexpr int max_projectiles = 22;
+
+// keeps decorative sprites from exhausting the GBA's 128 sprites (which would crash)
+bool sprite_room(int reserve)
+{
+    return bn::sprites::available_items_count() > reserve && bn::sprite_tiles::available_items_count() > reserve;
+}
+
+enum proj_kind { proj_attack, proj_overflow, proj_garbage };
+
+struct projectile
+{
+    bn::optional<bn::sprite_ptr> sprite;
+    bool active = false;
+    int kind = proj_attack;
+    int orb = 0;
+    int sx = 0, sy = 0, ex = 0, ey = 0, cx = 0, cy = 0;
+    int t = 0;
+    int dur = 24;
+    int delay = 0;
+    int dmg = 0;
+    int group = 0;
+    int member = 0;
+    int gw = 0;
+    int gh = 0;
+    int eff = 100;
+};
+
+enum spark_kind { spark_hit, spark_trail, spark_puff };
+
+struct spark
+{
+    bn::optional<bn::sprite_ptr> sprite;
+    int timer = 0;
+    int kind = spark_hit;
+};
+
+struct dmg_group
+{
+    bool active = false;
+    bool shown = false;
+    int total_dmg = 0;
+    int remaining_dmg = 0;
+    int remaining_blocks = 0;
+    int chain = 1;
+    int combo = 0;
+    int eff = 100;
+    int age = 0;
+};
+constexpr int garbage_tile_base = 1 + ptype::count * 8;
+
+struct board_map
+{
+    static constexpr int columns = 32;
+    static constexpr int rows = 32;
+
+    alignas(int) bn::regular_bg_map_cell cells[columns * rows];
+    bn::regular_bg_map_item map_item;
+
+    board_map() :
+        map_item(cells[0], bn::size(columns, rows))
+    {
+        bn::memory::clear(cells);
+    }
+
+    void set(int tx, int ty, int tile, int palette)
+    {
+        bn::regular_bg_map_cell_info info;
+        info.set_tile_index(tile);
+        info.set_palette_id(palette);
+        cells[map_item.cell_index(tx, ty)] = info.cell();
+    }
+
+    void set_block(int bx, int by, int type, int variant, bool dim)
+    {
+        int base = 1 + type * 8 + variant * 4;
+        int pal = type / 2 + (dim ? 6 : 0);
+        int tx = 1 + bx * 2;
+        int ty = by * 2;
+        set(tx, ty, base, pal);
+        set(tx + 1, ty, base + 1, pal);
+        set(tx, ty + 1, base + 2, pal);
+        set(tx + 1, ty + 1, base + 3, pal);
+    }
+
+    void set_empty(int bx, int by)
+    {
+        int tx = 1 + bx * 2;
+        int ty = by * 2;
+        set(tx, ty, 0, 0);
+        set(tx + 1, ty, 0, 0);
+        set(tx, ty + 1, 0, 0);
+        set(tx + 1, ty + 1, 0, 0);
+    }
+};
+
+int level_factor(int level)
+{
+    return (2 * level) / 5 + 2;
+}
+
+struct toast
+{
+    ui::text_line line;
+    int timer = 0;
+};
+
+class battle
+{
+public:
+    battle(const map_node& node, int floor) :
+        _node(node),
+        _floor(floor)
+    {
+    }
+
+    bool run();
+
+private:
+    const map_node& _node;
+    int _floor;
+
+    pz::board _board;
+    bn::unique_ptr<board_map> _map;
+    bn::optional<bn::regular_bg_ptr> _board_bg;
+    bn::optional<bn::regular_bg_map_ptr> _board_bg_map;
+    bn::optional<bn::regular_bg_ptr> _backdrop;
+    bn::optional<bn::sprite_ptr> _cursor;
+    bn::optional<bn::sprite_ptr> _swap_sprites[4];
+    int _swap_types[4] = { -1, -1, -1, -1 };
+
+    // enemy
+    int _enemy_species = 0;
+    int _enemy_level = 5;
+    int _enemy_hp = 1;
+    int _enemy_max_hp = 1;
+    int _enemy_gauge = 0;
+    int _enemy_period = 600;
+    ui::creature_sprite _enemy_sprite;
+    ui::bar _enemy_hp_bar;
+    ui::bar _enemy_gauge_bar;
+    ui::text_line _enemy_name;
+    bn::optional<bn::sprite_ptr> _enemy_type_icon;
+
+    // player
+    int _active = 0;
+    int _target = -1;
+    int _charge = 0;
+    ui::creature_sprite _player_sprite;
+    ui::bar _player_hp_bar;
+    ui::bar _charge_bar;
+    ui::text_line _player_name;
+    ui::text_line _player_hp_text;
+    bn::optional<bn::sprite_ptr> _player_type_icon;
+    bn::optional<bn::sprite_ptr> _party_icons[max_party];
+    bn::optional<bn::sprite_ptr> _party_faint[max_party];
+    ui::bar _party_bars[max_party];
+    bn::optional<bn::sprite_ptr> _target_marker;
+    ui::text_line _hint;
+    ui::text_line _hint2;
+    bn::optional<bn::sprite_ptr> _emblems[pz::board::max_pieces];
+    bn::optional<bn::sprite_ptr> _badges[pz::board::cols];
+    int _badge_kind[pz::board::cols] = {};
+    ui::bar _grace_bar;
+    ui::text_line _danger_text;
+    int _danger_shown = -1;
+    bool _danger_bar_visible = false;
+    bool _low_hp_warned = false;
+    int _ko_shake = 0;
+    int _shown_player_hp = -1;
+
+    toast _toasts[3];
+    projectile _projectiles[max_projectiles];
+    spark _sparks[10];
+    bn::color _base_colors[192];
+    bn::vector<bn::sprite_ptr, 24> _legend_icons;
+    ui::text_line _legend_lines[4];
+    dmg_group _groups[max_groups];
+    ui::dpad_repeat _dpad;
+    int _frame = 0;
+    int _speedup_timer = 0;
+    int _danger_flash = 0;
+
+    member& active() { return g_run.party[_active]; }
+    const species_info& active_species() { return species_of(active().species); }
+
+    void _setup();
+    void _update_weights();
+    void _refresh_player();
+    void _refresh_party();
+    void _render_board();
+    void _render_swaps();
+    void _show_toast(const bn::string_view& text);
+    void _update_toasts();
+    void _cell_center(int bx, int by, int& x, int& y);
+    void _launch(const projectile& proto);
+    void _impact(projectile& p);
+    void _spark(int x, int y, int kind);
+    void _hit_feedback(ui::creature_sprite& target, int x, int y, int eff);
+    void _update_palette();
+    void _show_legend(bool show);
+    void _render_garbage_emblems();
+    void _render_danger();
+    void _faint_sequence(int next);
+    void _update_projectiles();
+    void _refresh_party_bars();
+    void _handle_events();
+    void _update_enemy();
+    bool _update_switch();
+    int _next_alive(int from) const;
+    void _do_switch(int to);
+    int _attack_damage(const pz::board_event& e, int& best_eff);
+    int _topout_damage(const pz::board_event& e);
+    void _frame_update(bool board_active, const pz::board_input& input);
+};
+
+int battle::_next_alive(int from) const
+{
+    for(int i = 1; i <= g_run.party_count; ++i)
+    {
+        int idx = (from + i) % g_run.party_count;
+        if(idx != _active && g_run.party[idx].hp > 0)
+        {
+            return idx;
+        }
+    }
+
+    return -1;
+}
+
+void battle::_update_weights()
+{
+    int at = active_species().type;
+
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        int w = 10;
+
+        if(type_effectiveness[t][at] > 100)
+        {
+            w = S(set_weak_weight);      // types this creature is weak to show up less
+        }
+
+        _board.weights[t] = w;
+    }
+
+    _board.weights[at] = S(set_active_weight);
+    _board.active_type = at;
+}
+
+void battle::_setup()
+{
+    // enemy
+    node_kind kind = _node.kind;
+    _enemy_species = g_run.pick_enemy_species(_node.enemy_type, _floor, kind);
+    _enemy_level = g_run.enemy_level(_floor, kind);
+    int multiplier = kind == node_kind::boss ? 7 : kind == node_kind::elite ? 5 : 4;
+    _enemy_max_hp = (stat_max_hp(_enemy_species, _enemy_level, multiplier) * S(set_enemy_hp)) / 100;
+    if(_enemy_max_hp < 1) _enemy_max_hp = 1;
+    _enemy_hp = _enemy_max_hp;
+
+    const species_info& es = species_of(_enemy_species);
+    _enemy_period = (60 * (11 - es.spd / 20) * S(set_attack_delay)) / 100 - _floor * S(set_attack_per_floor);
+    if(kind == node_kind::elite)
+    {
+        _enemy_period = (_enemy_period * 4) / 5;
+    }
+    else if(kind == node_kind::boss)
+    {
+        _enemy_period = (_enemy_period * 7) / 10;
+    }
+    if(_enemy_period < S(set_attack_min) * 60)
+    {
+        _enemy_period = S(set_attack_min) * 60;
+    }
+    _enemy_gauge = 0;
+
+    // player: lead if alive, else first alive
+    _active = g_run.lead;
+    if(_active >= g_run.party_count || g_run.party[_active].hp <= 0)
+    {
+        _active = 0;
+        while(_active < g_run.party_count && g_run.party[_active].hp <= 0)
+        {
+            ++_active;
+        }
+    }
+    _target = _next_alive(_active);
+
+    // board
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        _board.weights[t] = 10;
+    }
+    _update_weights();
+    _board.max_distinct = g_run.max_distinct(_floor);
+    _board.garbage_type = es.type;
+    _board.rise_rate = S(set_rise_base) + (S(set_rise_per_floor) > 0 ? _floor / S(set_rise_per_floor) : 0);
+    _board.grace_frames = S(set_grace) * 6;
+    _board.stop_percent = S(set_stop_time);
+    _board.raise_speed = S(set_manual_raise);
+    _board.garbage_type_weight = S(set_garbage_type_weight);
+    _board.init(g_run.rand(), S(set_start_blocks));
+
+    // graphics
+    _backdrop = bn::regular_bg_items::backdrop.create_bg(8, 48);
+    _backdrop->set_priority(3);
+
+    _map.reset(new board_map());
+    bn::bg_tiles::set_allow_offset(false);
+    bn::regular_bg_item item(bn::regular_bg_tiles_items::block_tiles, bn::bg_palette_items::block_palette,
+                             _map->map_item);
+    _board_bg = item.create_bg(8, 48);
+    _board_bg->set_priority(2);
+    _board_bg_map = _board_bg->map();
+
+    bn::span<const bn::color> base_colors = bn::bg_palette_items::block_palette.colors_ref();
+    for(int i = 0; i < 192; ++i)
+    {
+        _base_colors[i] = base_colors[i];
+    }
+    bn::bg_tiles::set_allow_offset(true);
+
+    _cursor = bn::sprite_items::cursor.create_sprite(0, 0);
+    _cursor->set_bg_priority(1);
+
+    // enemy hud
+    _enemy_sprite.create(_enemy_species, 200, 62);
+    _enemy_type_icon = ui::block_icon(es.type, 113, 5);
+    bn::string<32> name = es.name;
+    name.append(" Lv");
+    name.append(bn::to_string<4>(_enemy_level));
+    _enemy_name.set(132, 8, name);
+    _enemy_hp_bar.create(132, 18, 8);
+    _enemy_gauge_bar.create(113, 34, 6);
+
+    _player_sprite.create(active().species, 142, 94, true);
+    _player_hp_bar.create(132, 146, 8);
+    _charge_bar.create(113, 118, 6);
+    _charge_bar.set_visible(false);
+
+    _refresh_player();
+    _refresh_party();
+}
+
+void battle::_refresh_player()
+{
+    const species_info& s = active_species();
+    _player_type_icon = ui::block_icon(s.type, 113, 131);
+    bn::string<32> name = s.name;
+    name.append(" Lv");
+    name.append(bn::to_string<4>(active().level));
+    _player_name.set(132, 134, name);
+    _shown_player_hp = -1;
+}
+
+void battle::_refresh_party()
+{
+    for(int i = 0; i < max_party; ++i)
+    {
+        _party_icons[i].reset();
+        _party_faint[i].reset();
+        _party_bars[i].clear();
+    }
+
+    int x = 180;
+    for(int i = 0; i < g_run.party_count; ++i)
+    {
+        const member& m = g_run.party[i];
+        int px = x + i * 14;
+        _party_icons[i] = ui::block_icon(species_of(m.species).type, px, 98);
+        _party_icons[i]->set_bg_priority(0);
+        if(m.hp <= 0)
+        {
+            _party_faint[i] = ui::icon(ui::icon_faint, px, 98);
+        }
+        _party_bars[i].create(px + 4, 112, 1);
+        _party_bars[i].set(m.hp, member_max_hp(m));
+        if(i == _active)
+        {
+            _party_bars[i].set(m.hp, member_max_hp(m), ui::bar_blue);
+        }
+    }
+
+    _target_marker.reset();
+    if(_target >= 0)
+    {
+        _target_marker = ui::icon(ui::icon_marker, x + _target * 14, 86);
+    }
+}
+
+void battle::_render_board()
+{
+    board_map& m = *_map;
+    int off = _board.rise_offset();
+    bool flash_on = (_frame / 4) % 2 == 0;
+
+    for(int y = pz::board::hid - 1; y < pz::board::rows; ++y)
+    {
+        int by = y - pz::board::hid + 1;
+
+        for(int x = 0; x < pz::board::cols; ++x)
+        {
+            const pz::cell& c = _board.at(x, y);
+
+            if(c.kind == pz::cell_kind::empty || (c.kind == pz::cell_kind::block && c.state == pz::cell_state::swap))
+            {
+                m.set_empty(x, by);
+            }
+            else if(c.kind == pz::cell_kind::block)
+            {
+                if(c.state == pz::cell_state::clear)
+                {
+                    if(c.timer >= c.pop_at)
+                    {
+                        m.set_empty(x, by);
+                    }
+                    else if(c.timer < pz::board::flash_frames)
+                    {
+                        m.set_block(x, by, c.type, flash_on ? 1 : 0, false);
+                    }
+                    else
+                    {
+                        m.set_block(x, by, c.type, 1, false);
+                    }
+                }
+                else
+                {
+                    m.set_block(x, by, c.type, 0, false);
+                }
+            }
+            else
+            {
+                // garbage 9-slice
+                const pz::garbage_piece& p = _board.piece(c.gid);
+                bool flash = p.state == pz::gb_state::clear && flash_on;
+                int base = garbage_tile_base + (flash ? 9 : 0);
+                int lx = (x - p.x) * 2;
+                int ly = (y - p.y) * 2;
+                int tw = p.w * 2;
+                int th = p.h * 2;
+
+                for(int dy = 0; dy < 2; ++dy)
+                {
+                    for(int dx = 0; dx < 2; ++dx)
+                    {
+                        int gx = lx + dx;
+                        int gy = ly + dy;
+                        int hx = gx == 0 ? 0 : gx == tw - 1 ? 2 : 1;
+                        int vy = gy == 0 ? 0 : gy == th - 1 ? 2 : 1;
+                        m.set(1 + x * 2 + dx, by * 2 + dy, base + vy * 3 + hx, 5);
+                    }
+                }
+            }
+        }
+    }
+
+    // incoming row (dimmed)
+    int ny = pz::board::vis + 1;
+    for(int x = 0; x < pz::board::cols; ++x)
+    {
+        m.set_block(x, ny, _board.next_type(x), 0, true);
+    }
+
+    _board_bg_map->reload_cells_ref();
+
+    // shake the board when in danger
+    int shake = 0;
+    if(_ko_shake > 0)
+    {
+        --_ko_shake;
+        shake = (_ko_shake / 2) % 2 ? 3 : -3;
+    }
+    else if(_board.blocked())
+    {
+        shake = (_frame / 2) % 2 ? 1 : -1;
+    }
+
+    _board_bg->set_position(8 + shake, 48 - off);
+
+    // cursor
+    int cx = board_left + _board.cursor_x() * 16;
+    int cy = 16 * (_board.cursor_y() - pz::board::hid + 1) - off;
+    _cursor->set_position(ui::tl(cx + shake, cy, 32, 16));
+    _cursor->set_tiles(bn::sprite_items::cursor.tiles_item(), (_frame / 16) % 2);
+
+    _render_garbage_emblems();
+    _render_danger();
+}
+
+void battle::_render_garbage_emblems()
+{
+    int off = _board.rise_offset();
+    bool flash_on = (_frame / 4) % 2 == 0;
+    int type = species_of(_enemy_species).type;
+
+    for(int i = 0; i < pz::board::max_pieces; ++i)
+    {
+        const pz::garbage_piece& p = _board.piece(i);
+
+        if(! p.active)
+        {
+            _emblems[i].reset();
+            continue;
+        }
+
+        int cx = board_left + p.x * 16 + p.w * 8;
+        int cy = 16 * (p.y - pz::board::hid + 1) - off + p.h * 8;
+
+        if(! _emblems[i])
+        {
+            if(! sprite_room(8))
+            {
+                continue;
+            }
+
+            _emblems[i] = gen::emblem_sprites[type]->create_sprite(0, 0);
+            _emblems[i]->set_bg_priority(2);
+        }
+
+        _emblems[i]->set_position(ui::tl(cx - 8, cy - 8, 16, 16));
+        _emblems[i]->set_visible(cy > -8 && ! (p.state == pz::gb_state::clear && ! flash_on));
+    }
+}
+
+void battle::_render_danger()
+{
+    // badges on the top row: what would hit your active creature if the stack overflows now
+    int off = _board.rise_offset();
+    int active_type = active_species().type;
+    int enemy_type = species_of(_enemy_species).type;
+    bool blink = (_frame / 8) % 2 == 0;
+
+    for(int x = 0; x < pz::board::cols; ++x)
+    {
+        int kind = 0;   // 0 none, 1 super effective (warn), 2 resisted (shield)
+
+        for(int y = 0; y <= pz::board::hid; ++y)
+        {
+            const pz::cell& c = _board.at(x, y);
+            if(c.kind == pz::cell_kind::empty)
+            {
+                continue;
+            }
+
+            int attacker = c.kind == pz::cell_kind::garbage ? enemy_type : c.type;
+            int eff = type_effectiveness[attacker][active_type];
+            if(eff > 100)
+            {
+                kind = 1;
+            }
+            else if(eff < 100 && kind == 0)
+            {
+                kind = 2;
+            }
+        }
+
+        if(kind == 0)
+        {
+            _badges[x].reset();
+            _badge_kind[x] = 0;
+            continue;
+        }
+
+        if(! _badges[x] || _badge_kind[x] != kind)
+        {
+            _badges[x].reset();
+            if(! sprite_room(8))
+            {
+                continue;
+            }
+
+            _badges[x] = ui::icon(kind == 1 ? ui::icon_warn : ui::icon_shield, 0, 0);
+            _badges[x]->set_bg_priority(1);
+            _badge_kind[x] = kind;
+        }
+
+        _badges[x]->set_position(ui::tl(board_left + x * 16, 16 - off - 1, 16, 16));
+        _badges[x]->set_visible(kind == 2 || ! _board.blocked() || blink);
+    }
+
+    // overflow countdown + projected damage while the stack is stuck at the top
+    if(_board.blocked())
+    {
+        if(! _danger_bar_visible)
+        {
+            _grace_bar.create(board_left + 16, 1, 8);
+            _danger_bar_visible = true;
+        }
+
+        _grace_bar.set(_board.grace_frames - _board.danger_timer(), _board.grace_frames, ui::bar_red);
+
+        if(_frame % 10 == 0 || _danger_shown < 0)
+        {
+            pz::board_event ev = {};
+            bool super = false;
+
+            for(int y = 0; y <= pz::board::hid; ++y)
+            {
+                for(int x = 0; x < pz::board::cols; ++x)
+                {
+                    const pz::cell& c = _board.at(x, y);
+                    if(c.kind == pz::cell_kind::block)
+                    {
+                        ++ev.counts[c.type];
+                        super = super || type_effectiveness[c.type][active_type] > 100;
+                    }
+                    else if(c.kind == pz::cell_kind::garbage)
+                    {
+                        ++ev.garbage;
+                        super = super || type_effectiveness[enemy_type][active_type] > 100;
+                    }
+                }
+            }
+
+            int dmg = _topout_damage(ev);
+            if(dmg != _danger_shown)
+            {
+                _danger_shown = dmg;
+                bn::string<32> text = "OVERFLOW -";
+                text.append(bn::to_string<6>(dmg));
+                if(super)
+                {
+                    text.append(" !!");
+                }
+                _danger_text.set(56, 22, text, ui::align::center);
+            }
+        }
+
+        // tint the backdrop red while in danger
+        int phase = _frame % 30;
+        int p = phase < 15 ? phase : 30 - phase;
+        bn::bg_palette_ptr palette = _backdrop->palette();
+        palette.set_fade(bn::color(31, 0, 0), bn::fixed(p) / 40);
+    }
+    else if(_danger_bar_visible)
+    {
+        _danger_bar_visible = false;
+        _grace_bar.clear();
+        _danger_text.clear();
+        _danger_shown = -1;
+        bn::bg_palette_ptr palette = _backdrop->palette();
+        palette.set_fade_intensity(0);
+    }
+}
+
+void battle::_faint_sequence(int next)
+{
+    pz::board_input idle_input;
+    const species_info& s = active_species();
+    _charge = 0;
+    _charge_bar.set_visible(false);
+    _refresh_party();
+    _ko_shake = 40;
+    _player_sprite.set_low_hp(false);
+
+    _hint.set(56, 60, s.name, ui::align::center, true);
+    _hint2.set(56, 80, "FAINTED!", ui::align::center, true);
+
+    bn::bg_palette_ptr palette = _backdrop->palette();
+
+    for(int i = 0; i < 80; ++i)
+    {
+        _player_sprite.set_faint(i);
+        palette.set_fade(bn::color(31, 0, 0), bn::fixed(i < 40 ? 40 - i : 0) / 80);
+        _frame_update(false, idle_input);
+    }
+
+    _player_sprite.set_visible(false);
+    palette.set_fade_intensity(0);
+
+    int left = g_run.alive_count();
+    if(next < 0)
+    {
+        return;
+    }
+
+    bn::string<32> remaining = bn::to_string<4>(left);
+    remaining.append(left == 1 ? " partner left" : " partners left");
+    _hint.set(56, 60, remaining, ui::align::center);
+    _hint2.clear();
+
+    for(int i = 0; i < 50; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+
+    _do_switch(next);
+    _player_sprite.set_visible(true);
+
+    bn::string<32> go = "Go, ";
+    go.append(active_species().name);
+    go.append("!");
+    _hint.set(56, 70, go, ui::align::center, true);
+    _player_sprite.flash(20);
+
+    for(int i = 0; i < 40; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+
+    _hint.clear();
+}
+
+void battle::_render_swaps()
+{
+    int off = _board.rise_offset();
+    int used = 0;
+
+    for(int y = pz::board::hid - 1; y < pz::board::rows && used < 4; ++y)
+    {
+        for(int x = 0; x < pz::board::cols && used < 4; ++x)
+        {
+            const pz::cell& c = _board.at(x, y);
+
+            if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::swap)
+            {
+                int progress = c.timer;     // counts down from swap_frames
+                int px = board_left + x * 16 + (c.swap_from * 16 * progress) / pz::board::swap_frames;
+                int py = 16 * (y - pz::board::hid + 1) - off;
+
+                if(! _swap_sprites[used] || _swap_types[used] != c.type)
+                {
+                    _swap_sprites[used] = gen::block_sprites[c.type]->create_sprite(0, 0);
+                    _swap_sprites[used]->set_bg_priority(2);
+                    _swap_types[used] = c.type;
+                }
+
+                _swap_sprites[used]->set_position(ui::tl(px, py, 16, 16));
+                _swap_sprites[used]->set_visible(true);
+                ++used;
+            }
+        }
+    }
+
+    for(int i = used; i < 4; ++i)
+    {
+        if(_swap_sprites[i])
+        {
+            _swap_sprites[i]->set_visible(false);
+        }
+    }
+}
+
+void battle::_show_toast(const bn::string_view& text)
+{
+    // shift older toasts down
+    int slot = 0;
+    for(int i = 0; i < 3; ++i)
+    {
+        if(_toasts[i].timer <= 0)
+        {
+            slot = i;
+            break;
+        }
+        slot = 2;
+    }
+
+    _toasts[slot].timer = 75;
+    _toasts[slot].line.set(176, 40 + slot * 10, text, ui::align::center);
+}
+
+void battle::_update_toasts()
+{
+    for(toast& t : _toasts)
+    {
+        if(t.timer > 0 && --t.timer == 0)
+        {
+            t.line.clear();
+        }
+    }
+}
+
+int battle::_attack_damage(const pz::board_event& e, int& best_eff)
+{
+    const member& m = active();
+    const species_info& ps = species_of(m.species);
+    const species_info& es = species_of(_enemy_species);
+    int atk = member_atk(m);
+    int def = stat_value(es.def, _enemy_level);
+    int lf = level_factor(m.level);
+    int total = 0;     // hundredths
+    best_eff = 0;
+
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        int n = e.counts[t];
+        if(n == 0)
+        {
+            continue;
+        }
+
+        int eff = type_effectiveness[t][es.type];
+        int d = (lf * 20 * n * atk * 100) / (def * 50);
+        d = (d * eff) / 100;
+
+        if(t == ps.type)
+        {
+            d = (d * 3) / 2;
+        }
+
+        if(eff > best_eff || best_eff == 0)
+        {
+            best_eff = eff;
+        }
+
+        total += d;
+    }
+
+    if(e.total >= 4)
+    {
+        total = (total * (100 + (e.total - 3) * 15)) / 100;
+    }
+
+    if(e.chain > 1)
+    {
+        total = (total * (100 + (e.chain - 1) * 50)) / 100;
+    }
+
+    total = (total / 100) * S(set_player_damage) / 100;
+    return total < 1 ? 1 : total;
+}
+
+int battle::_topout_damage(const pz::board_event& e)
+{
+    const member& m = active();
+    const species_info& ps = species_of(m.species);
+    const species_info& es = species_of(_enemy_species);
+    int atk = stat_value(es.atk, _enemy_level);
+    int def = member_def(m);
+    int lf = level_factor(_enemy_level);
+    int total = 0;
+
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        int n = e.counts[t];
+        if(n == 0)
+        {
+            continue;
+        }
+
+        int d = (lf * 25 * n * atk * 100) / (def * 50);
+        total += (d * type_effectiveness[t][ps.type]) / 100;
+    }
+
+    if(e.garbage)
+    {
+        int d = (lf * 25 * e.garbage * atk * 100) / (def * 50);
+        d = (d * type_effectiveness[es.type][ps.type]) / 100;
+        total += (d * 3) / 2;
+    }
+
+    total = (total / 100) * S(set_overflow_damage) / 100;
+    if(S(set_overflow_damage) == 0)
+    {
+        return 0;
+    }
+    return total < 1 ? 1 : total;
+}
+
+void battle::_handle_events()
+{
+    for(int i = 0; i < _board.event_count(); ++i)
+    {
+        const pz::board_event& e = _board.event(i);
+
+        switch(e.kind)
+        {
+
+        case pz::event_kind::match:
+        {
+            if(_enemy_hp <= 0)
+            {
+                break;
+            }
+
+            // damage is delivered by the orbs that fly out as each block pops
+            int eff = 100;
+            dmg_group& g = _groups[e.group % max_groups];
+            g = dmg_group();
+            g.active = true;
+            g.total_dmg = _attack_damage(e, eff);
+            g.remaining_dmg = g.total_dmg;
+            g.remaining_blocks = e.total;
+            g.chain = e.chain;
+            g.combo = e.total;
+            g.eff = eff;
+
+            // big plays push the enemy's attack back
+            int push = 0;
+            if(e.total >= 4) push += e.total * 12;
+            if(e.chain > 1) push += e.chain * 50;
+            _enemy_gauge -= push;
+            if(_enemy_gauge < 0) _enemy_gauge = 0;
+            break;
+        }
+
+        case pz::event_kind::pop:
+        {
+            dmg_group& g = _groups[e.group % max_groups];
+            if(! g.active)
+            {
+                break;
+            }
+
+            int share = g.remaining_blocks > 1 ? g.remaining_dmg / g.remaining_blocks : g.remaining_dmg;
+            g.remaining_dmg -= share;
+            --g.remaining_blocks;
+            if(g.remaining_blocks <= 0)
+            {
+                g.active = false;
+            }
+
+            projectile p;
+            p.kind = proj_attack;
+            p.orb = e.type;
+            _cell_center(e.x, e.y, p.sx, p.sy);
+            p.ex = enemy_x - 8 + g_run.rand_range(17);
+            p.ey = enemy_y - 8 + g_run.rand_range(17);
+            p.eff = type_effectiveness[e.type][species_of(_enemy_species).type];
+            p.dur = p.eff > 100 ? 22 : p.eff < 100 ? 32 : 26;
+            p.dmg = share;
+            p.group = e.group % max_groups;
+            _launch(p);
+            break;
+        }
+
+        case pz::event_kind::topout:
+        {
+            int dmg = _topout_damage(e);
+            bn::string<24> text = "OVERFLOW! -";
+            text.append(bn::to_string<8>(dmg));
+            _show_toast(text);
+
+            int n = e.cell_count;
+            if(n <= 0)
+            {
+                member& m = active();
+                m.hp -= dmg;
+                if(m.hp < 0) m.hp = 0;
+                break;
+            }
+
+            int remaining = dmg;
+            int worst = 0;
+            for(int c = 0; c < n; ++c)
+            {
+                int share = (n - c) > 1 ? remaining / (n - c) : remaining;
+                remaining -= share;
+
+                projectile p;
+                p.kind = proj_overflow;
+                p.orb = e.cell_type[c] == 255 ? ptype::count : e.cell_type[c];
+                _cell_center(e.cell_x[c], e.cell_y[c], p.sx, p.sy);
+                p.ex = player_x - 10 + g_run.rand_range(21);
+                p.ey = player_y - 10 + g_run.rand_range(21);
+                int attacker = p.orb == ptype::count ? species_of(_enemy_species).type : p.orb;
+                p.eff = type_effectiveness[attacker][active_species().type];
+                if(p.eff > worst) worst = p.eff;
+                p.delay = c * 3;
+                p.dur = p.eff > 100 ? 24 : p.eff < 100 ? 34 : 28;
+                p.dmg = share;
+                p.member = _active;
+                _launch(p);
+            }
+
+            if(worst > 100)
+            {
+                _show_toast("Super effective on you!");
+            }
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+}
+
+void battle::_cell_center(int bx, int by, int& x, int& y)
+{
+    x = board_left + bx * 16 + 8;
+    y = 16 * (by - pz::board::hid + 1) - _board.rise_offset() + 8;
+}
+
+void battle::_launch(const projectile& proto)
+{
+    for(projectile& p : _projectiles)
+    {
+        if(! p.active && sprite_room(12))
+        {
+            p = proto;
+            p.active = true;
+            p.t = 0;
+            p.cx = (p.sx + p.ex) / 2;
+            p.cy = (p.sy < p.ey ? p.sy : p.ey) - 36;
+            int frame = p.eff > 100 ? 4 : p.eff < 100 ? 2 : 0;
+            bn::sprite_ptr s = gen::orb_sprites[p.orb]->create_sprite(ui::tl(p.sx - 8, p.sy - 8, 16, 16), frame);
+            s.set_bg_priority(0);
+            s.set_visible(p.delay <= 0);
+            p.sprite = bn::move(s);
+            return;
+        }
+    }
+
+    // no free slot: apply the effect right away
+    projectile p = proto;
+    _impact(p);
+}
+
+void battle::_spark(int x, int y, int kind)
+{
+    if(! sprite_room(kind == spark_trail ? 16 : 10))
+    {
+        return;
+    }
+
+    for(spark& s : _sparks)
+    {
+        if(s.timer <= 0)
+        {
+            if(kind == spark_trail)
+            {
+                s.timer = 6;
+                s.sprite = ui::icon(ui::icon_spark2, x - 8, y - 8);
+            }
+            else if(kind == spark_puff)
+            {
+                s.timer = 14;
+                s.sprite = ui::icon(ui::icon_puff, x - 8, y - 8);
+            }
+            else
+            {
+                s.timer = 10;
+                s.sprite = ui::icon(ui::icon_spark, x - 8, y - 8);
+            }
+            s.kind = kind;
+            return;
+        }
+    }
+}
+
+void battle::_hit_feedback(ui::creature_sprite& target, int x, int y, int eff)
+{
+    if(eff > 100)
+    {
+        target.flash(14);
+        target.shake(14, 5);
+        _spark(x, y, spark_hit);
+        _spark(x - 10 + g_run.rand_range(21), y - 10 + g_run.rand_range(21), spark_hit);
+        _spark(x - 10 + g_run.rand_range(21), y - 10 + g_run.rand_range(21), spark_hit);
+    }
+    else if(eff < 100)
+    {
+        target.flash(3);
+        target.shake(4, 1);
+        _spark(x, y, spark_puff);
+    }
+    else
+    {
+        target.flash(8);
+        target.shake(8, 3);
+        _spark(x, y, spark_hit);
+    }
+}
+
+void battle::_impact(projectile& p)
+{
+    switch(p.kind)
+    {
+
+    case proj_attack:
+    {
+        _enemy_hp -= p.dmg;
+        _hit_feedback(_enemy_sprite, p.ex, p.ey, p.eff);
+
+        dmg_group& g = _groups[p.group];
+        if(! g.shown)
+        {
+            g.shown = true;
+            bn::string<24> text = "-";
+            text.append(bn::to_string<8>(g.total_dmg));
+            if(g.chain > 1)
+            {
+                text.append("  x");
+                text.append(bn::to_string<4>(g.chain));
+                text.append(" CHAIN");
+            }
+            else if(g.combo >= 4)
+            {
+                text.append("  COMBO ");
+                text.append(bn::to_string<4>(g.combo));
+            }
+            _show_toast(text);
+
+            if(g.eff > 100)
+            {
+                _show_toast("SUPER EFFECTIVE!");
+            }
+            else if(g.eff < 100)
+            {
+                _show_toast("not very effective");
+            }
+        }
+        break;
+    }
+
+    case proj_overflow:
+    {
+        member& m = g_run.party[p.member];
+        m.hp -= p.dmg;
+        if(m.hp < 0) m.hp = 0;
+        if(p.member == _active)
+        {
+            _hit_feedback(_player_sprite, p.ex, p.ey, p.eff);
+        }
+        _refresh_party_bars();
+        break;
+    }
+
+    case proj_garbage:
+        if(p.gw > 0)
+        {
+            _board.queue_garbage(p.gw, p.gh);
+        }
+        _spark(p.ex, p.ey, spark_hit);
+        break;
+    }
+}
+
+void battle::_update_projectiles()
+{
+    for(projectile& p : _projectiles)
+    {
+        if(! p.active)
+        {
+            continue;
+        }
+
+        if(p.delay > 0)
+        {
+            --p.delay;
+            if(p.delay == 0)
+            {
+                p.sprite->set_visible(true);
+            }
+            continue;
+        }
+
+        ++p.t;
+        // accelerate along a quadratic arc
+        int u = (p.t * 256) / p.dur;
+        u = (u * u) / 256;
+        int v = 256 - u;
+        int x = (v * v * p.sx + 2 * v * u * p.cx + u * u * p.ex) / 65536;
+        int y = (v * v * p.sy + 2 * v * u * p.cy + u * u * p.ey) / 65536;
+        p.sprite->set_position(ui::tl(x - 8, y - 8, 16, 16));
+        int frame = p.eff > 100 ? 4 : p.eff < 100 ? 2 : 0;
+        p.sprite->set_tiles(gen::orb_sprites[p.orb]->tiles_item(), frame + (p.t / 3) % 2);
+
+        if(p.eff > 100 && p.t % 3 == 0)
+        {
+            _spark(x, y, spark_trail);
+        }
+
+        if(p.t >= p.dur)
+        {
+            _impact(p);
+            p.active = false;
+            p.sprite.reset();
+        }
+    }
+
+    for(spark& s : _sparks)
+    {
+        if(s.timer > 0)
+        {
+            --s.timer;
+            if(s.timer == 0)
+            {
+                s.sprite.reset();
+            }
+            else if(s.timer == 5 && s.kind == spark_hit)
+            {
+                s.sprite->set_tiles(bn::sprite_items::icons.tiles_item(), ui::icon_spark2);
+            }
+        }
+    }
+
+    // safety net: if pops were missed, deliver leftover damage directly
+    for(dmg_group& g : _groups)
+    {
+        if(g.active && ++g.age > 300)
+        {
+            _enemy_hp -= g.remaining_dmg;
+            g.active = false;
+        }
+    }
+}
+
+void battle::_refresh_party_bars()
+{
+    for(int i = 0; i < g_run.party_count; ++i)
+    {
+        const member& m = g_run.party[i];
+        _party_bars[i].set(m.hp, member_max_hp(m), i == _active ? ui::bar_blue : -1);
+    }
+}
+
+namespace
+{
+    bn::color mix(bn::color a, bn::color b, int t256)
+    {
+        return bn::color(a.red() + ((b.red() - a.red()) * t256) / 256,
+                         a.green() + ((b.green() - a.green()) * t256) / 256,
+                         a.blue() + ((b.blue() - a.blue()) * t256) / 256);
+    }
+}
+
+void battle::_update_palette()
+{
+    // super effective block types shimmer, resisted ones look washed out
+    if(_frame % 2)
+    {
+        return;
+    }
+
+    int enemy_type = species_of(_enemy_species).type;
+    int phase = _frame % 64;
+    int pulse = phase < 32 ? phase * 8 : (64 - phase) * 8;   // 0..256
+    bn::color colors[192];
+    const bn::color white(31, 31, 31);
+
+    for(int i = 0; i < 192; ++i)
+    {
+        colors[i] = _base_colors[i];
+    }
+
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        int eff = type_effectiveness[t][enemy_type];
+        if(eff == 100)
+        {
+            continue;
+        }
+
+        for(int bank_offset = 0; bank_offset <= 96; bank_offset += 96)
+        {
+            int base = bank_offset + (t / 2) * 16 + (t % 2 ? 6 : 2);
+
+            for(int k = 0; k < 4; ++k)
+            {
+                bn::color& c = colors[base + k];
+
+                if(eff > 100)
+                {
+                    // k: 0 rim, 1 fill, 2 light, 3 shade
+                    int amount = k == 2 ? 80 + (pulse * 3) / 5 : k == 1 ? (pulse * 2) / 5 : pulse / 5;
+                    c = mix(c, white, amount);
+                }
+                else
+                {
+                    int gray = (c.red() + c.green() + c.blue()) / 3;
+                    c = mix(c, bn::color(gray, gray, gray), 170);
+                    c = mix(c, bn::color(0, 0, 0), 60);
+                }
+            }
+        }
+    }
+
+    bn::bg_palette_ptr palette = _board_bg->palette();
+    palette.set_colors(colors);
+}
+
+void battle::_show_legend(bool show)
+{
+    _legend_icons.clear();
+    for(ui::text_line& l : _legend_lines)
+    {
+        l.clear();
+    }
+
+    // the panel covers the board (which also hides it while paused)
+    _board_bg->set_visible(! show);
+    _cursor->set_visible(! show);
+
+    if(! show)
+    {
+        return;
+    }
+
+    int enemy_type = species_of(_enemy_species).type;
+    bn::string<32> vs = "vs ";
+    vs.append(type_names[enemy_type]);
+    _legend_lines[0].set(56, 8, vs, ui::align::center);
+    _legend_lines[1].set(10, 22, "Super effective:");
+    _legend_lines[2].set(10, 66, "Not very effective:");
+
+    int strong = 0;
+    int weak = 0;
+
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        int eff = type_effectiveness[t][enemy_type];
+        if(eff > 100)
+        {
+            _legend_icons.push_back(ui::block_icon(t, 10 + (strong % 5) * 18, 34 + (strong / 5) * 18));
+            _legend_icons.back().set_bg_priority(0);
+            ++strong;
+        }
+        else if(eff < 100)
+        {
+            _legend_icons.push_back(ui::block_icon(t, 10 + (weak % 5) * 18, 78 + (weak / 5) * 18));
+            _legend_icons.back().set_bg_priority(0);
+            ++weak;
+        }
+    }
+
+    if(strong == 0)
+    {
+        _legend_lines[3].set(10, 38, "(nothing)");
+    }
+}
+
+void battle::_update_enemy()
+{
+    if(++_enemy_gauge >= _enemy_period)
+    {
+        _enemy_gauge = 0;
+        int extra = _floor / S(set_garbage_width_floors);
+        if(extra > 3) extra = 3;
+        int w = 3 + g_run.rand_range(1 + extra);
+        int h = 1;
+
+        if(_floor + 1 >= S(set_garbage_tall_floor) && g_run.rand_range(100) < S(set_garbage_tall_chance))
+        {
+            h = 2;
+        }
+
+        if(_node.kind == node_kind::elite || _node.kind == node_kind::boss)
+        {
+            if(g_run.rand_range(3) == 0)
+            {
+                w = 6;
+                h = 2 + (_node.kind == node_kind::boss ? g_run.rand_range(2) : 0);
+            }
+        }
+
+        if(w > 6) w = 6;
+        // the attack flies from the enemy onto the board; garbage drops on impact
+        for(int i = 0; i < 3; ++i)
+        {
+            projectile p;
+            p.kind = proj_garbage;
+            p.orb = ptype::count;
+            p.sx = enemy_x;
+            p.sy = enemy_y;
+            p.ex = board_left + 8 + g_run.rand_range(80);
+            p.ey = 6;
+            p.delay = i * 5;
+            p.dur = 30;
+            if(i == 0)
+            {
+                p.gw = w;
+                p.gh = h;
+            }
+            _launch(p);
+        }
+        _enemy_sprite.shake(6);
+        _show_toast("Enemy attack!");
+    }
+}
+
+void battle::_do_switch(int to)
+{
+    _active = to;
+    g_run.lead = to;   // whoever is out stays out for the next battle
+    _player_sprite.create(active().species, 142, 94, true);
+    _player_sprite.flash(10);
+    _update_weights();
+    _target = _next_alive(_active);
+    _refresh_player();
+    _refresh_party();
+}
+
+bool battle::_update_switch()
+{
+    // returns true while charging (board locked)
+    if(bn::keypad::b_pressed() && _target >= 0)
+    {
+        int next = _next_alive(_target);
+        if(next >= 0)
+        {
+            _target = next;
+            _refresh_party();
+        }
+    }
+
+    if(_target < 0)
+    {
+        _charge = 0;
+        _charge_bar.set_visible(false);
+        return false;
+    }
+
+    if(bn::keypad::l_held())
+    {
+        int need = 150 - species_of(active().species).spd;
+        if(need < 30) need = 30;
+        need = (need * S(set_switch_time)) / 100;
+        if(need < 1) need = 1;
+
+        ++_charge;
+        _charge_bar.set_visible(true);
+        _charge_bar.set(_charge, need, ui::bar_blue);
+
+        if(_charge >= need)
+        {
+            _charge = 0;
+            _charge_bar.set_visible(false);
+            _do_switch(_target);
+            _show_toast("Switched!");
+            return false;
+        }
+
+        return true;
+    }
+
+    _charge = 0;
+    _charge_bar.set_visible(false);
+    return false;
+}
+
+void battle::_frame_update(bool board_active, const pz::board_input& input)
+{
+    ++_frame;
+
+    if(board_active)
+    {
+        _board.update(input);
+        _handle_events();
+    }
+
+    _render_board();
+    _render_swaps();
+    _enemy_sprite.update();
+    _player_sprite.update();
+    _update_toasts();
+    _update_projectiles();
+    _update_palette();
+
+    _enemy_hp_bar.set(_enemy_hp, _enemy_max_hp);
+    _enemy_gauge_bar.set(_enemy_gauge, _enemy_period, ui::bar_orange);
+
+    const member& m = active();
+    bool low = m.hp > 0 && m.hp * 4 <= member_max_hp(m);
+    _player_sprite.set_low_hp(low);
+    if(low && ! _low_hp_warned)
+    {
+        _low_hp_warned = true;
+        _show_toast("HP low! Switch out?");
+    }
+    else if(! low)
+    {
+        _low_hp_warned = false;
+    }
+
+    if(m.hp != _shown_player_hp)
+    {
+        _shown_player_hp = m.hp;
+        _player_hp_bar.set(m.hp, member_max_hp(m));
+        bn::string<16> hp = bn::to_string<6>(m.hp);
+        hp.append("/");
+        hp.append(bn::to_string<6>(member_max_hp(m)));
+        _player_hp_text.set(236, 120, hp, ui::align::right);
+        _party_bars[_active].set(m.hp, member_max_hp(m), ui::bar_blue);
+    }
+
+    bn::core::update();
+}
+
+bool battle::run()
+{
+    _setup();
+
+    pz::board_input idle_input;
+
+    // intro: show the type matchup for this enemy
+    _show_legend(true);
+    _hint.set(56, 136, "READY", ui::align::center, true);
+    for(int i = 0; i < 150; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+    _show_legend(false);
+    _hint.set(56, 72, "GO!", ui::align::center, true);
+    for(int i = 0; i < 20; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+    _hint.clear();
+
+    bool paused = false;
+
+    while(true)
+    {
+        if(bn::keypad::start_pressed())
+        {
+            paused = ! paused;
+            if(paused)
+            {
+                _show_legend(true);
+                _hint.set(56, 136, "PAUSE", ui::align::center, true);
+            }
+            else
+            {
+                _show_legend(false);
+                _hint.clear();
+            }
+        }
+
+        if(paused)
+        {
+            _frame_update(false, idle_input);
+            continue;
+        }
+
+        _dpad.update();
+        bool charging = _update_switch();
+
+        pz::board_input input;
+        input.move_x = _dpad.dx();
+        input.move_y = _dpad.dy();
+        input.swap = bn::keypad::a_pressed();
+        input.raise = bn::keypad::r_held();
+        input.locked = charging;
+
+        // the stack slowly speeds up during long battles
+        if(++_speedup_timer >= 60 * S(set_rise_ramp_secs))
+        {
+            _speedup_timer = 0;
+            _board.rise_rate += S(set_rise_ramp);
+        }
+
+        _update_enemy();
+        _frame_update(true, input);
+
+        if(_enemy_hp <= 0)
+        {
+            _enemy_hp = 0;
+            break;
+        }
+
+        if(active().hp <= 0)
+        {
+            int next = _target >= 0 && g_run.party[_target].hp > 0 ? _target : _next_alive(_active);
+            _faint_sequence(next);
+
+            if(next < 0)
+            {
+                _hint.set(56, 60, "ALL PARTNERS", ui::align::center, true);
+                _hint2.set(56, 80, "FAINTED", ui::align::center, true);
+                for(int i = 0; i < 150; ++i)
+                {
+                    _frame_update(false, idle_input);
+                }
+                return false;
+            }
+        }
+    }
+
+    // victory
+    _enemy_sprite.flash(40);
+    for(int i = 0; i < 40; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+    _enemy_sprite.set_visible(false);
+    _hint.set(56, 64, "VICTORY!", ui::align::center, true);
+    for(int i = 0; i < 90; ++i)
+    {
+        _frame_update(false, idle_input);
+    }
+    return true;
+}
+
+}
+
+bool battle_scene(const map_node& node, int floor)
+{
+    bn::unique_ptr<battle> b(new battle(node, floor));
+    return b->run();
+}

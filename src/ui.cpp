@@ -1,0 +1,236 @@
+#include "ui.h"
+
+#include "bn_core.h"
+#include "bn_keypad.h"
+#include "bn_sprite_palette_ptr.h"
+
+#include "common_variable_8x8_sprite_font.h"
+#include "common_variable_8x16_sprite_font.h"
+#include "bn_sprite_items_bar.h"
+#include "bn_sprite_items_icons.h"
+#include "gen_sprites.h"
+
+namespace ui
+{
+
+bn::sprite_text_generator& small_text()
+{
+    static bn::sprite_text_generator generator(common::variable_8x8_sprite_font);
+    return generator;
+}
+
+bn::sprite_text_generator& big_text()
+{
+    static bn::sprite_text_generator generator(common::variable_8x16_sprite_font);
+    return generator;
+}
+
+void text_line::set(int x, int y, const bn::string_view& text, align a, bool big)
+{
+    _sprites.clear();
+
+    bn::sprite_text_generator& gen = big ? big_text() : small_text();
+
+    switch(a)
+    {
+    case align::left:
+        gen.set_left_alignment();
+        break;
+    case align::center:
+        gen.set_center_alignment();
+        break;
+    case align::right:
+        gen.set_right_alignment();
+        break;
+    }
+
+    gen.set_bg_priority(0);
+    gen.generate(x - 120, y - 80 + (big ? 8 : 4), text, _sprites);
+}
+
+void text_line::set_visible(bool visible)
+{
+    for(bn::sprite_ptr& s : _sprites)
+    {
+        s.set_visible(visible);
+    }
+}
+
+void bar::create(int x, int y, int segments)
+{
+    _segments.clear();
+
+    for(int i = 0; i < segments; ++i)
+    {
+        bn::sprite_ptr s = bn::sprite_items::bar.create_sprite(tl(x + i * 8, y, 8, 8));
+        s.set_bg_priority(0);
+        _segments.push_back(bn::move(s));
+    }
+}
+
+void bar::set(int value, int max, int color)
+{
+    int segments = _segments.size();
+
+    if(max <= 0)
+    {
+        max = 1;
+    }
+
+    if(value < 0)
+    {
+        value = 0;
+    }
+
+    if(value > max)
+    {
+        value = max;
+    }
+
+    int pixels = (value * segments * 8 + max - 1) / max;
+
+    if(color < 0)
+    {
+        int pct = (value * 100) / max;
+        color = pct > 50 ? bar_green : pct > 20 ? bar_yellow : bar_red;
+    }
+
+    for(int i = 0; i < segments; ++i)
+    {
+        int lvl = pixels - i * 8;
+        if(lvl < 0) lvl = 0;
+        if(lvl > 8) lvl = 8;
+        _segments[i].set_tiles(bn::sprite_items::bar.tiles_item(), color * 9 + lvl);
+    }
+}
+
+void bar::set_visible(bool visible)
+{
+    for(bn::sprite_ptr& s : _segments)
+    {
+        s.set_visible(visible);
+    }
+}
+
+void creature_sprite::create(int species, int center_x, int center_y, bool flip)
+{
+    _sprite.reset();
+    _species = species;
+    _x = center_x;
+    _y = center_y;
+    _counter = 0;
+    _flash = 0;
+    _shake = 0;
+    _faint = 0;
+    _low_hp = false;
+
+    bn::sprite_ptr s = gen::creature_sprites[species]->create_sprite(center_x - 120, center_y - 80);
+    s.set_horizontal_flip(flip);
+    s.set_bg_priority(1);
+    _sprite = bn::move(s);
+}
+
+void creature_sprite::set_position(int center_x, int center_y)
+{
+    _x = center_x;
+    _y = center_y;
+}
+
+void creature_sprite::set_visible(bool visible)
+{
+    if(_sprite)
+    {
+        _sprite->set_visible(visible);
+    }
+}
+
+void creature_sprite::update()
+{
+    if(! _sprite)
+    {
+        return;
+    }
+
+    ++_counter;
+    int frame = (_counter / 24) % 2;
+    _sprite->set_tiles(gen::creature_sprites[_species]->tiles_item(), frame);
+
+    int ox = 0;
+    if(_shake > 0)
+    {
+        --_shake;
+        ox = (_shake % 4 < 2) ? _shake_amp : -_shake_amp;
+    }
+
+    _sprite->set_position(_x - 120 + ox, _y - 80 + _faint / 2);
+
+    bn::sprite_palette_ptr palette = _sprite->palette();
+    if(_flash > 0)
+    {
+        --_flash;
+        palette.set_fade(bn::color(31, 31, 31), (_flash % 6 < 3) ? bn::fixed(0.8) : bn::fixed(0));
+    }
+    else if(_faint > 0)
+    {
+        int f = _faint > 48 ? 48 : _faint;
+        palette.set_fade(bn::color(0, 0, 0), bn::fixed(f) / 48);
+    }
+    else if(_low_hp)
+    {
+        int phase = _counter % 40;
+        int p = phase < 20 ? phase : 40 - phase;
+        palette.set_fade(bn::color(31, 4, 4), bn::fixed(p) / 40);
+    }
+    else
+    {
+        palette.set_fade_intensity(0);
+    }
+}
+
+void dpad_repeat::update()
+{
+    const bool keys[4] = { bn::keypad::left_held(), bn::keypad::right_held(),
+                           bn::keypad::up_held(), bn::keypad::down_held() };
+    int fire[4];
+
+    for(int i = 0; i < 4; ++i)
+    {
+        if(keys[i])
+        {
+            ++_held[i];
+            fire[i] = _held[i] == 1 || (_held[i] > 12 && (_held[i] - 12) % 3 == 0);
+        }
+        else
+        {
+            _held[i] = 0;
+            fire[i] = 0;
+        }
+    }
+
+    _dx = fire[1] - fire[0];
+    _dy = fire[3] - fire[2];
+}
+
+bn::sprite_ptr block_icon(int type, int x, int y)
+{
+    bn::sprite_ptr s = gen::block_sprites[type]->create_sprite(tl(x, y, 16, 16));
+    s.set_bg_priority(1);
+    return s;
+}
+
+bn::sprite_ptr icon(int index, int x, int y)
+{
+    bn::sprite_ptr s = bn::sprite_items::icons.create_sprite(tl(x, y, 16, 16), index);
+    s.set_bg_priority(0);
+    return s;
+}
+
+void wait_frames(int frames)
+{
+    for(int i = 0; i < frames; ++i)
+    {
+        bn::core::update();
+    }
+}
+
+}

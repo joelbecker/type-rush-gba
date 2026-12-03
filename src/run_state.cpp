@@ -1,0 +1,355 @@
+#include "run_state.h"
+#include "settings.h"
+
+run_state g_run;
+
+int stat_max_hp(int species, int level, int multiplier)
+{
+    const species_info& s = species_of(species);
+    return ((2 * s.hp * level) / 100 + level + 10) * multiplier;
+}
+
+int stat_value(int base, int level)
+{
+    return (2 * base * level) / 100 + 5;
+}
+
+int member_max_hp(const member& m) { return stat_max_hp(m.species, m.level); }
+int member_atk(const member& m) { return stat_value(species_of(m.species).atk, m.level); }
+int member_def(const member& m) { return stat_value(species_of(m.species).def, m.level); }
+int member_spd(const member& m) { return stat_value(species_of(m.species).spd, m.level); }
+
+uint32_t run_state::rand()
+{
+    uint32_t x = seed;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    seed = x;
+    return x;
+}
+
+void run_state::reset(uint32_t new_seed)
+{
+    *this = run_state();
+    seed = new_seed ? new_seed : 0xBEEF1234u;
+    for(int i = 0; i < 8; ++i)
+    {
+        rand();
+    }
+    generate_map();
+}
+
+void run_state::generate_map()
+{
+    for(int f = 0; f < map_floors; ++f)
+    {
+        for(int l = 0; l < map_lanes; ++l)
+        {
+            map[f][l] = map_node();
+        }
+    }
+
+    // three or four random walks from floor 0 to the floor before the boss
+    int walks = 3 + rand_range(2);
+    int starts[map_lanes] = { 0, 1, 2, 3 };
+    for(int i = map_lanes - 1; i > 0; --i)
+    {
+        int j = rand_range(i + 1);
+        int t = starts[i];
+        starts[i] = starts[j];
+        starts[j] = t;
+    }
+
+    for(int w = 0; w < walks; ++w)
+    {
+        int lane = starts[w % map_lanes];
+
+        for(int f = 0; f < boss_floor; ++f)
+        {
+            map[f][lane].kind = node_kind::battle;   // placeholder, typed below
+
+            if(f < boss_floor - 1)
+            {
+                int next = lane + rand_range(3) - 1;
+                if(next < 0) next = 0;
+                if(next >= map_lanes) next = map_lanes - 1;
+                map[f][lane].links |= uint8_t(1 << next);
+                lane = next;
+            }
+        }
+    }
+
+    // boss node sits in lane 1 (drawn centred); every last-floor node leads to it
+    map[boss_floor][1].kind = node_kind::boss;
+    map[boss_floor][1].enemy_type = int8_t(rand_range(ptype::count));
+    for(int l = 0; l < map_lanes; ++l)
+    {
+        if(map[boss_floor - 1][l].kind != node_kind::none)
+        {
+            map[boss_floor - 1][l].links = 1 << 1;
+        }
+    }
+
+    // assign node kinds, floor by floor, using the weights from the settings and
+    // a few spacing rules so rewards do not come in long streaks
+    int streak[map_floors][map_lanes] = {};
+
+    auto is_fight = [](node_kind k) {
+        return k == node_kind::battle || k == node_kind::elite || k == node_kind::boss;
+    };
+
+    for(int f = 0; f < boss_floor; ++f)
+    {
+        for(int l = 0; l < map_lanes; ++l)
+        {
+            map_node& n = map[f][l];
+            if(n.kind == node_kind::none)
+            {
+                continue;
+            }
+
+            n.enemy_type = int8_t(rand_range(ptype::count));
+
+            if(f == 0)
+            {
+                n.kind = node_kind::battle;
+            }
+            else if(f == 1)
+            {
+                n.kind = node_kind::catch_;      // a second partner early makes switching matter
+            }
+            else if(f == boss_floor - 1)
+            {
+                n.kind = node_kind::heal;        // rest before the boss
+            }
+            else if(f == boss_floor - 2)
+            {
+                n.kind = node_kind::battle;      // keeps the pre-boss rest from stacking on a reward
+            }
+            else
+            {
+                // gather constraints from the nodes that lead here
+                int parent_streak = 0;
+                bool parent_kind[7] = {};
+                bool parent_elite = false;
+
+                for(int pl = 0; pl < map_lanes; ++pl)
+                {
+                    const map_node& p = map[f - 1][pl];
+                    if(p.kind != node_kind::none && (p.links & (1 << l)))
+                    {
+                        if(streak[f - 1][pl] > parent_streak)
+                        {
+                            parent_streak = streak[f - 1][pl];
+                        }
+                        parent_kind[int(p.kind)] = true;
+                        if(p.kind == node_kind::elite)
+                        {
+                            parent_elite = true;
+                        }
+                    }
+                }
+
+                bool rewards_ok = parent_streak < S(set_map_rewards_in_row);
+                int w[7] = {};
+                w[int(node_kind::battle)] = S(set_map_battle);
+                w[int(node_kind::elite)] = f + 1 >= S(set_map_elite_from) && ! parent_elite ? S(set_map_elite) : 0;
+                w[int(node_kind::catch_)] = rewards_ok && ! parent_kind[int(node_kind::catch_)] ? S(set_map_catch) : 0;
+                w[int(node_kind::evolve)] = rewards_ok && f >= 2 && ! parent_kind[int(node_kind::evolve)] &&
+                        ! (parent_elite && S(set_elite_bonus_evolve)) ? S(set_map_evolve) : 0;
+                w[int(node_kind::heal)] = rewards_ok && f >= 3 && ! parent_kind[int(node_kind::heal)] ?
+                        S(set_map_rest) : 0;
+
+                int total = 0;
+                for(int k = 0; k < 7; ++k)
+                {
+                    total += w[k];
+                }
+
+                n.kind = node_kind::battle;
+                if(total > 0)
+                {
+                    int r = rand_range(total);
+                    for(int k = 0; k < 7; ++k)
+                    {
+                        if(r < w[k])
+                        {
+                            n.kind = node_kind(k);
+                            break;
+                        }
+                        r -= w[k];
+                    }
+                }
+
+                streak[f][l] = is_fight(n.kind) ? 0 : parent_streak + 1;
+                continue;
+            }
+
+            streak[f][l] = is_fight(n.kind) ? 0 : 1;
+        }
+    }
+}
+
+bool run_state::add_member(int species, int level)
+{
+    if(party_count >= max_party)
+    {
+        return false;
+    }
+
+    member& m = party[party_count++];
+    m.species = species;
+    m.level = level;
+    m.hp = member_max_hp(m);
+    return true;
+}
+
+void run_state::remove_member(int index)
+{
+    for(int i = index; i < party_count - 1; ++i)
+    {
+        party[i] = party[i + 1];
+    }
+
+    --party_count;
+
+    if(index < lead)
+    {
+        --lead;
+    }
+    else if(lead >= party_count)
+    {
+        lead = 0;
+    }
+}
+
+int run_state::alive_count() const
+{
+    int n = 0;
+    for(int i = 0; i < party_count; ++i)
+    {
+        if(party[i].hp > 0)
+        {
+            ++n;
+        }
+    }
+    return n;
+}
+
+int run_state::average_level() const
+{
+    if(party_count == 0)
+    {
+        return 5;
+    }
+
+    int sum = 0;
+    for(int i = 0; i < party_count; ++i)
+    {
+        sum += party[i].level;
+    }
+    return sum / party_count;
+}
+
+void run_state::heal_all()
+{
+    for(int i = 0; i < party_count; ++i)
+    {
+        party[i].hp = member_max_hp(party[i]);
+    }
+}
+
+void run_state::level_up_all(int levels)
+{
+    for(int i = 0; i < party_count; ++i)
+    {
+        member& m = party[i];
+        if(m.hp <= 0)
+        {
+            continue;   // fainted members do not gain experience
+        }
+
+        int old_max = member_max_hp(m);
+        m.level += levels;
+        if(m.level > 60) m.level = 60;
+        m.hp += member_max_hp(m) - old_max;
+    }
+}
+
+int run_state::enemy_level(int floor_index, node_kind kind) const
+{
+    int level = 4 + (floor_index * S(set_enemy_level)) / 10;
+
+    if(kind == node_kind::elite)
+    {
+        level += 3;
+    }
+    else if(kind == node_kind::boss)
+    {
+        level += 5;
+    }
+
+    return level;
+}
+
+int run_state::max_distinct(int floor_index) const
+{
+    int types = S(set_types_start) + floor_index / S(set_types_floors);
+    if(types > S(set_types_max)) types = S(set_types_max);
+    if(types > ptype::count) types = ptype::count;
+    return types;
+}
+
+int run_state::pick_enemy_species(int type, int floor_index, node_kind kind)
+{
+    int wanted_stage = 1;
+
+    if(kind == node_kind::boss)
+    {
+        wanted_stage = 3;
+    }
+    else if(floor_index >= 7 || kind == node_kind::elite)
+    {
+        wanted_stage = floor_index >= 8 ? 3 : 2;
+    }
+    else if(floor_index >= 4)
+    {
+        wanted_stage = 2;
+    }
+
+    // best stage <= wanted of this type, prefer exact
+    int candidates[gen::species_count];
+    for(int stage = wanted_stage; stage >= 1; --stage)
+    {
+        int n = 0;
+        for(int s = 0; s < gen::species_count; ++s)
+        {
+            const species_info& si = gen::species[s];
+            if(si.type == type && si.stage == stage)
+            {
+                candidates[n++] = s;
+            }
+        }
+
+        // a single-stage species counts as fully evolved
+        if(n == 0 && stage >= 2)
+        {
+            for(int s = 0; s < gen::species_count; ++s)
+            {
+                const species_info& si = gen::species[s];
+                if(si.type == type && si.evo[0] < 0)
+                {
+                    candidates[n++] = s;
+                }
+            }
+        }
+
+        if(n)
+        {
+            return candidates[rand_range(n)];
+        }
+    }
+
+    return 0;
+}
