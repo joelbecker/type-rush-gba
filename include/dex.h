@@ -1,7 +1,7 @@
 #ifndef DEX_H
 #define DEX_H
 
-// T-Mon Dex: which species the player has seen and caught, across runs. Saved to SRAM after
+// Puzdex: which species the player has seen and caught, across runs. Saved to SRAM after
 // the settings (its own block at a fixed offset, so saves from before the Dex still load).
 
 void dex_load();

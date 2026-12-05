@@ -2,13 +2,16 @@
 
 #include "bn_core.h"
 #include "bn_keypad.h"
-#include "bn_regular_bg_items_menu_bg.h"
+#include "bn_regular_bg_items_dex_bg.h"
+#include "bn_sprite_items_dex_unknown.h"
+#include "bn_sprite_items_select_frame.h"
 #include "bn_regular_bg_ptr.h"
 #include "bn_sprite_palette_ptr.h"
 #include "bn_sram.h"
 #include "bn_string.h"
 
 #include "gen_roster.h"
+#include "gen_sprites.h"
 #include "run_state.h"
 #include "settings.h"
 #include "ui.h"
@@ -138,6 +141,32 @@ void dex_record_caught(int species)
 namespace
 {
 
+// silhouettes of species seen but not caught: a muted LCD green, visible on the dark screen
+const bn::color silhouette_color(9, 14, 12);
+
+// Puzdex number (1-based position in gen::dex_order)
+int dex_number(int species)
+{
+    for(int i = 0; i < gen::species_count; ++i)
+    {
+        if(gen::dex_order[i] == species)
+        {
+            return i + 1;
+        }
+    }
+
+    return species + 1;
+}
+
+void number_text(bn::string<16>& out, int species)
+{
+    int n = dex_number(species);
+    out = "#";
+    if(n < 100) out.append("0");
+    if(n < 10) out.append("0");
+    out.append(bn::to_string<4>(n));
+}
+
 int prevolution(int species)
 {
     for(int s = 0; s < gen::species_count; ++s)
@@ -201,19 +230,18 @@ public:
         bool seen = dex_seen(species);
         bool caught = dex_caught(species);
 
-        _creature.create(species, 48, 52);
+        _creature.create(species, 50, 54);
         _silhouette = ! caught;
 
-        bn::string<16> number = "#";
-        if(species + 1 < 10) number.append("0");
-        number.append(bn::to_string<4>(species + 1));
-        _number.set(232, 18, number, ui::align::right);
+        bn::string<16> number;
+        number_text(number, species);
+        _number.set(226, 18, number, ui::align::right);
 
-        _name.set(96, 14, seen ? si.name : "???", ui::align::left, true);
+        _name.set(96, 16, seen ? si.name : "???", ui::align::left, true);
 
         if(seen)
         {
-            _type_icon = ui::block_icon(si.type, 96, 34);
+            _type_icon = ui::block_icon(si.type, 96, 35);
             bn::string<32> type = type_names[si.type];
             type.append(" type");
             if(si.stage > 1)
@@ -221,7 +249,7 @@ public:
                 type.append("  stage ");
                 type.append(bn::to_string<4>(si.stage));
             }
-            _type.set(116, 38, type);
+            _type.set(116, 39, type);
         }
         else
         {
@@ -244,7 +272,7 @@ public:
 
             bn::string<64> chain;
             evo_chain(chain, species);
-            bn::string<72> evo = "Evolution: ";
+            bn::string<72> evo = "Evo: ";
             evo.append(chain);
             _evo.set(120, 84, evo, ui::align::center);
 
@@ -262,7 +290,7 @@ public:
                 }
             }
 
-            _matchups.show(si.type, 8, 128);
+            _matchups.show(si.type, 11, 128);
         }
         else
         {
@@ -284,7 +312,7 @@ public:
         if(_silhouette && _creature.sprite())
         {
             bn::sprite_palette_ptr palette = _creature.sprite()->palette();
-            palette.set_fade(bn::color(2, 2, 6), 1);
+            palette.set_fade(silhouette_color, 1);
         }
     }
 
@@ -303,45 +331,256 @@ private:
 
 }
 
-void dex_scene()
+namespace
 {
-    bn::regular_bg_ptr bg = bn::regular_bg_items::menu_bg.create_bg(8, 48);
-    bg.set_priority(3);
 
-    ui::text_line title;
-    ui::text_line footer;
-    bn::optional<bn::sprite_ptr> arrow_l = ui::icon(ui::icon_arrow_l, 0, 44);
-    bn::optional<bn::sprite_ptr> arrow_r = ui::icon(ui::icon_arrow_r, 76, 44);
+constexpr int grid_cols = 4;
+constexpr int grid_rows = 3;
+constexpr int cell = 38;
+constexpr int grid_x = 14;
+constexpr int grid_y = 20;
+constexpr int panel_x = 170;
+constexpr int total_rows = (gen::species_count + grid_cols - 1) / grid_cols;
+
+// Scrolling grid of icons (rows of four, three rows on screen) with an info panel on the right.
+class dex_grid
+{
+public:
+    void show(int top_row)
+    {
+        _top = top_row;
+
+        for(int i = 0; i < grid_cols * grid_rows; ++i)
+        {
+            _icons[i].reset();
+            int index = (_top + i / grid_cols) * grid_cols + i % grid_cols;
+
+            if(index >= gen::species_count)
+            {
+                continue;
+            }
+
+            int species = gen::dex_order[index];
+            int x = grid_x + (i % grid_cols) * cell;
+            int y = grid_y + (i / grid_cols) * cell;
+            bn::sprite_ptr icon = dex_seen(species) ? gen::dex_icons[species]->create_sprite(ui::tl(x, y, 32, 32)) :
+                                                      bn::sprite_items::dex_unknown.create_sprite(ui::tl(x, y, 32, 32));
+            icon.set_bg_priority(1);
+
+            if(dex_seen(species) && ! dex_caught(species))
+            {
+                bn::sprite_palette_ptr palette = icon.palette();
+                palette.set_fade(silhouette_color, 1);
+            }
+
+            _icons[i] = bn::move(icon);
+        }
+
+        if(_top > 0) _more_up.set(163, 20, "^"); else _more_up.clear();
+        if(_top + grid_rows < total_rows) _more_down.set(163, 122, "v"); else _more_down.clear();
+    }
+
+    void hide()
+    {
+        for(bn::optional<bn::sprite_ptr>& icon : _icons)
+        {
+            icon.reset();
+        }
+
+        _frame.reset();
+        _more_up.clear();
+        _more_down.clear();
+        for(ui::text_line& line : _panel)
+        {
+            line.clear();
+        }
+    }
+
+    void select(int index)
+    {
+        _selected = index;
+        int i = index - _top * grid_cols;
+        int x = grid_x + (i % grid_cols) * cell;
+        int y = grid_y + (i / grid_cols) * cell;
+
+        if(! _frame)
+        {
+            _frame = bn::sprite_items::select_frame.create_sprite(0, 0);
+            _frame->set_bg_priority(0);
+        }
+
+        _frame->set_position(ui::tl(x, y, 32, 32));
+
+        int species = gen::dex_order[index];
+        const species_info& si = gen::species[species];
+        bool seen = dex_seen(species);
+        bool caught = dex_caught(species);
+
+        bn::string<16> number;
+        number_text(number, species);
+        _panel[0].set(panel_x, 20, number, ui::align::left, true);
+        _panel[1].set(panel_x, 40, seen ? si.name : "???");
+        _panel[2].set(panel_x, 52, seen ? type_names[si.type] : "type ???");
+        _panel[3].set(panel_x, 70, caught ? "CAUGHT" : seen ? "SEEN" : "UNKNOWN");
+
+        if(caught)
+        {
+            bn::string<16> stage = "Stage ";
+            stage.append(bn::to_string<4>(si.stage));
+            _panel[4].set(panel_x, 82, stage);
+        }
+        else
+        {
+            _panel[4].clear();
+        }
+    }
+
+    void update(int counter)
+    {
+        // the selected creature breathes
+        int i = _selected - _top * grid_cols;
+        if(i >= 0 && i < grid_cols * grid_rows && _icons[i] && dex_seen(gen::dex_order[_selected]))
+        {
+            _icons[i]->set_tiles(gen::dex_icons[gen::dex_order[_selected]]->tiles_item(), (counter / 24) % 2);
+        }
+
+        if(_frame)
+        {
+            _frame->set_tiles(bn::sprite_items::select_frame.tiles_item(), (counter / 16) % 2);
+        }
+    }
+
+    void reset_frame(int index)
+    {
+        // the icon that was breathing goes back to its first frame
+        int i = index - _top * grid_cols;
+        if(i >= 0 && i < grid_cols * grid_rows && _icons[i] && dex_seen(gen::dex_order[index]))
+        {
+            _icons[i]->set_tiles(gen::dex_icons[gen::dex_order[index]]->tiles_item(), 0);
+        }
+    }
+
+    int top() const { return _top; }
+
+private:
+    bn::optional<bn::sprite_ptr> _icons[grid_cols * grid_rows];
+    bn::optional<bn::sprite_ptr> _frame;
+    ui::text_line _panel[5];
+    ui::text_line _more_up;
+    ui::text_line _more_down;
+    int _top = -1;
+    int _selected = 0;
+};
+
+// Detail page for one species. Left / right step through the seen species. Returns the
+// Puzdex index shown last, when the player presses B.
+int detail_scene(int index, ui::text_line& footer)
+{
     dex_page page;
-
-    bn::string<48> t = "T-MON DEX   caught ";
-    t.append(bn::to_string<4>(dex_caught_count()));
-    t.append("/");
-    t.append(bn::to_string<4>(gen::species_count));
-    t.append("   seen ");
-    t.append(bn::to_string<4>(dex_seen_count()));
-    title.set(120, 1, t, ui::align::center);
-    footer.set(120, 150, "</> browse   ^v jump 5   B back", ui::align::center);
-
-    int index = 0;
-    int shown = -1;
+    footer.set(120, 150, "</>: prev / next     B: back to list", ui::align::center);
     ui::dpad_repeat dpad;
+    int shown = -1;
     ui::wait_frames(1);
 
     while(true)
     {
         dpad.update();
 
-        int step = dpad.dx() + dpad.dy() * 5;
-        if(step)
+        if(dpad.dx())
         {
-            index = (index + step + gen::species_count * 5) % gen::species_count;
+            for(int step = 1; step < gen::species_count; ++step)
+            {
+                int next = (index + dpad.dx() * step + gen::species_count) % gen::species_count;
+                if(dex_seen(gen::dex_order[next]))
+                {
+                    index = next;
+                    break;
+                }
+            }
         }
 
         if(index != shown)
         {
             shown = index;
-            page.show(index);
+            page.show(gen::dex_order[index]);
+        }
+
+        if(bn::keypad::b_pressed())
+        {
+            return index;
+        }
+
+        page.update();
+        bn::core::update();
+    }
+}
+
+}
+
+void dex_scene()
+{
+    bn::regular_bg_ptr bg = bn::regular_bg_items::dex_bg.create_bg(8, 48);
+    bg.set_priority(3);
+
+    ui::text_line title;
+    ui::text_line counts;
+    ui::text_line footer;
+
+    title.set(6, 1, "PUZDEX");
+    bn::string<48> t = "caught ";
+    t.append(bn::to_string<4>(dex_caught_count()));
+    t.append("/");
+    t.append(bn::to_string<4>(gen::species_count));
+    t.append("  seen ");
+    t.append(bn::to_string<4>(dex_seen_count()));
+    counts.set(216, 1, t, ui::align::right);
+
+    const char* grid_footer = "Arrows: browse    A: info    B: back";
+    footer.set(120, 150, grid_footer, ui::align::center);
+
+    dex_grid grid;
+    int index = 0;
+    int top = 0;
+    grid.show(top);
+    grid.select(index);
+    ui::dpad_repeat dpad;
+    int counter = 0;
+    ui::wait_frames(1);
+
+    while(true)
+    {
+        ++counter;
+        dpad.update();
+
+        int next = index + dpad.dx() + dpad.dy() * grid_cols;
+        if(next != index && next >= 0 && next < gen::species_count)
+        {
+            grid.reset_frame(index);
+            index = next;
+            int row = index / grid_cols;
+            if(row < top) top = row;
+            if(row >= top + grid_rows) top = row - grid_rows + 1;
+            if(top != grid.top())
+            {
+                grid.show(top);
+            }
+            grid.select(index);
+        }
+
+        if(bn::keypad::a_pressed() && dex_seen(gen::dex_order[index]))
+        {
+            // the detail page needs the sprite palettes the grid holds
+            grid.hide();
+            bn::core::update();
+            index = detail_scene(index, footer);
+            footer.set(120, 150, grid_footer, ui::align::center);
+            int row = index / grid_cols;
+            if(row < top) top = row;
+            if(row >= top + grid_rows) top = row - grid_rows + 1;
+            grid.show(top);
+            grid.select(index);
+            ui::wait_frames(1);
+            continue;
         }
 
         if(bn::keypad::b_pressed())
@@ -350,7 +589,7 @@ void dex_scene()
             return;
         }
 
-        page.update();
+        grid.update(counter);
         bn::core::update();
     }
 }

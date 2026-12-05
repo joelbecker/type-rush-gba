@@ -987,6 +987,114 @@ def gen_vs_bg():
     write_json(os.path.join(GFX, 'vs_bg.json'), {'type': 'regular_bg', 'bpp_mode': 'bpp_4'})
 
 
+# ------------------------------------------------------------------ Puzdex (retro PDA look)
+
+DEX_SCREEN = (8, 12, 231, 147)   # LCD area (inclusive), screen pixels
+
+
+def gen_dex_bg():
+    # 256x256 regular BG (screen pixels map 1:1 with the BG created at 8, 48): a charcoal
+    # handheld bezel around a dark green LCD with a dot grid and faint scanlines.
+    W = H = 256
+    pal = [(0, 0, 0),
+           (44, 46, 54), (74, 78, 90), (26, 27, 32),      # 1-3 bezel, bezel light edge, bezel shadow
+           (12, 34, 30), (16, 44, 38), (9, 26, 23),       # 4-6 LCD, LCD grid dots, LCD scanline
+           (64, 176, 120), (30, 90, 66),                  # 7 LCD rim glow, 8 LCD inner rim
+           (64, 240, 128), (20, 70, 40),                  # 9 LED on, 10 LED ring
+           (58, 60, 70)]                                  # 11 bezel grip lines
+    pix = [[1] * W for _ in range(H)]
+    x0, y0, x1, y1 = DEX_SCREEN
+    for y in range(H):
+        for x in range(W):
+            if x >= 240 or y >= 160:
+                continue
+            # bezel: light top/left edge, dark bottom/right edge
+            if y == 0 or x == 0:
+                pix[y][x] = 2
+            elif y == 159 or x == 239:
+                pix[y][x] = 3
+            # LCD
+            if x0 - 2 <= x <= x1 + 2 and y0 - 2 <= y <= y1 + 2:
+                corner = (x in (x0 - 2, x1 + 2)) and (y in (y0 - 2, y1 + 2))
+                if corner:
+                    continue
+                if x in (x0 - 2, x1 + 2) or y in (y0 - 2, y1 + 2):
+                    pix[y][x] = 3 if (y == y0 - 2 or x == x0 - 2) else 2   # recessed
+                elif x in (x0 - 1, x1 + 1) or y in (y0 - 1, y1 + 1):
+                    pix[y][x] = 7
+                elif x in (x0, x1) or y in (y0, y1):
+                    pix[y][x] = 8
+                else:
+                    v = 4
+                    if (y - y0) % 2 == 1:
+                        v = 6
+                    if (x - x0) % 8 == 4 and (y - y0) % 8 == 4:
+                        v = 5
+                    pix[y][x] = v
+    # power LED, top right
+    for y in range(1, 11):
+        for x in range(222, 236):
+            d = ((x - 229) ** 2 + (y - 5.5) ** 2) ** 0.5
+            if d <= 2.2:
+                pix[y][x] = 9
+            elif d <= 3.4:
+                pix[y][x] = 10
+    # grip lines along the bottom bezel corners
+    for i in range(4):
+        for x in range(2, 9):
+            pix[150 + i * 2][x] = 11
+            pix[150 + i * 2][231 + x - 2] = 11
+    write_bmp(os.path.join(GFX, 'dex_bg.bmp'), W, H, pix, [gba(c) for c in pal])
+    write_json(os.path.join(GFX, 'dex_bg.json'), {'type': 'regular_bg', 'bpp_mode': 'bpp_4'})
+
+
+def gen_dex_icons():
+    # 32x32 icons for the Puzdex grid: the creature art at its native size (the battle sprites
+    # are this art doubled), two frames, same palette as the battle sprite.
+    for sp in ROSTER:
+        frames = render(sp)
+        pal_roles = palette_for(sp, TYPE_COLORS[sp['type']])
+        roles_used = []
+        for fr in frames:
+            for row in fr:
+                for r in row:
+                    if r and r not in roles_used:
+                        roles_used.append(r)
+        pal = [TRANSPARENT] + [gba(pal_roles[r] if r != 'shadow' else (24, 28, 40)) for r in roles_used]
+        index = {r: i + 1 for i, r in enumerate(roles_used)}
+        pix = []
+        for fr in frames:
+            for y in range(32):
+                pix.append([index[fr[y][x]] if fr[y][x] else 0 for x in range(32)])
+        write_bmp(os.path.join(GFX, 'dic_%s.bmp' % sp['key']), 32, 32 * len(frames), pix, pal)
+        write_json(os.path.join(GFX, 'dic_%s.json' % sp['key']), {'type': 'sprite', 'height': 32})
+
+    # "?" for species not seen yet: a dim LCD glyph
+    q = ["..####..",
+         ".##..##.",
+         ".....##.",
+         "....##..",
+         "...##...",
+         "...##...",
+         "........",
+         "...##..."]
+    pal = [TRANSPARENT, (48, 120, 88), (24, 64, 48)]
+    pix = [[0] * 32 for _ in range(32)]
+    for y in range(32):
+        for x in range(32):
+            d = ((x - 15.5) ** 2 + (y - 15.5) ** 2) ** 0.5
+            if 12.5 <= d <= 13.5 and (x + y) % 2 == 0:
+                pix[y][x] = 2
+    for gy, row in enumerate(q):
+        for gx, ch in enumerate(row):
+            if ch == '#':
+                for dy in range(2):
+                    for dx in range(2):
+                        pix[8 + gy * 2 + dy][8 + gx * 2 + dx] = 1
+    write_bmp(os.path.join(GFX, 'dex_unknown.bmp'), 32, 32, pix, [gba(c) for c in pal])
+    write_json(os.path.join(GFX, 'dex_unknown.json'), {'type': 'sprite'})
+
+
 # ------------------------------------------------------------------ C++ headers
 
 def gen_headers(tile_count):
@@ -1041,9 +1149,14 @@ def gen_headers(tile_count):
     lines.append('#include "bn_sprite_items_orb_garbage.h"')
     for t in TRAINERS:
         lines.append('#include "bn_sprite_items_tr_%s.h"' % t['key'])
+    for sp in ROSTER:
+        lines.append('#include "bn_sprite_items_dic_%s.h"' % sp['key'])
     lines += ['', 'namespace gen', '{', '    constexpr const bn::sprite_item* creature_sprites[] = {']
     for sp in ROSTER:
         lines.append('        &bn::sprite_items::cr_%s,' % sp['key'])
+    lines += ['    };', '', '    // 32x32 Puzdex icons', '    constexpr const bn::sprite_item* dex_icons[] = {']
+    for sp in ROSTER:
+        lines.append('        &bn::sprite_items::dic_%s,' % sp['key'])
     lines += ['    };', '', '    constexpr const bn::sprite_item* block_sprites[] = {']
     for t in TYPES:
         lines.append('        &bn::sprite_items::blk_%s,' % t)
@@ -1094,6 +1207,8 @@ def main():
     gen_mini_types()
     gen_backdrop()
     gen_vs_bg()
+    gen_dex_bg()
+    gen_dex_icons()
     gen_headers(n)
     print('assets generated: %d block tiles, %d creatures' % (n, len(ROSTER)))
 

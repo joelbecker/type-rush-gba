@@ -106,6 +106,66 @@
 #include "bn_sprite_items_tr_warden_moss.h"
 #include "bn_sprite_items_tr_warden_flint.h"
 #include "bn_sprite_items_tr_warden_sol.h"
+#include "bn_sprite_items_dic_sproutle.h"
+#include "bn_sprite_items_dic_bloomback.h"
+#include "bn_sprite_items_dic_thornoak.h"
+#include "bn_sprite_items_dic_cactorn.h"
+#include "bn_sprite_items_dic_embit.h"
+#include "bn_sprite_items_dic_flarix.h"
+#include "bn_sprite_items_dic_infernox.h"
+#include "bn_sprite_items_dic_ashpup.h"
+#include "bn_sprite_items_dic_blazehound.h"
+#include "bn_sprite_items_dic_puddlet.h"
+#include "bn_sprite_items_dic_tidefrog.h"
+#include "bn_sprite_items_dic_torrentoad.h"
+#include "bn_sprite_items_dic_shellby.h"
+#include "bn_sprite_items_dic_krakshell.h"
+#include "bn_sprite_items_dic_voltick.h"
+#include "bn_sprite_items_dic_joltbeetle.h"
+#include "bn_sprite_items_dic_sparkfuzz.h"
+#include "bn_sprite_items_dic_stormwool.h"
+#include "bn_sprite_items_dic_mindlet.h"
+#include "bn_sprite_items_dic_oculord.h"
+#include "bn_sprite_items_dic_wispy.h"
+#include "bn_sprite_items_dic_phantorb.h"
+#include "bn_sprite_items_dic_pebbit.h"
+#include "bn_sprite_items_dic_boulderon.h"
+#include "bn_sprite_items_dic_jabbit.h"
+#include "bn_sprite_items_dic_kickaroo.h"
+#include "bn_sprite_items_dic_shadepup.h"
+#include "bn_sprite_items_dic_nightfang.h"
+#include "bn_sprite_items_dic_sneakat.h"
+#include "bn_sprite_items_dic_boltnut.h"
+#include "bn_sprite_items_dic_gearhulk.h"
+#include "bn_sprite_items_dic_ironclad.h"
+#include "bn_sprite_items_dic_clinkbug.h"
+#include "bn_sprite_items_dic_puffkin.h"
+#include "bn_sprite_items_dic_glimmerpuff.h"
+#include "bn_sprite_items_dic_pixibell.h"
+#include "bn_sprite_items_dic_wyrmlet.h"
+#include "bn_sprite_items_dic_drakewing.h"
+#include "bn_sprite_items_dic_skyrex.h"
+#include "bn_sprite_items_dic_chirpin.h"
+#include "bn_sprite_items_dic_gustwing.h"
+#include "bn_sprite_items_dic_lumpo.h"
+#include "bn_sprite_items_dic_voltitan.h"
+#include "bn_sprite_items_dic_omniscle.h"
+#include "bn_sprite_items_dic_champaroo.h"
+#include "bn_sprite_items_dic_eclipsor.h"
+#include "bn_sprite_items_dic_seraphluff.h"
+#include "bn_sprite_items_dic_tempestalon.h"
+#include "bn_sprite_items_dic_vinelet.h"
+#include "bn_sprite_items_dic_creepvine.h"
+#include "bn_sprite_items_dic_verdanaga.h"
+#include "bn_sprite_items_dic_wickit.h"
+#include "bn_sprite_items_dic_lanternix.h"
+#include "bn_sprite_items_dic_pyrowisp.h"
+#include "bn_sprite_items_dic_drizzlet.h"
+#include "bn_sprite_items_dic_rainwing.h"
+#include "bn_sprite_items_dic_monsoar.h"
+#include "bn_sprite_items_dic_rivetpup.h"
+#include "bn_sprite_items_dic_bolthound.h"
+#include "bn_sprite_items_dic_titanhound.h"
 
 namespace gen
 {
@@ -170,6 +230,70 @@ namespace gen
         &bn::sprite_items::cr_rivetpup,
         &bn::sprite_items::cr_bolthound,
         &bn::sprite_items::cr_titanhound,
+    };
+
+    // 32x32 Puzdex icons
+    constexpr const bn::sprite_item* dex_icons[] = {
+        &bn::sprite_items::dic_sproutle,
+        &bn::sprite_items::dic_bloomback,
+        &bn::sprite_items::dic_thornoak,
+        &bn::sprite_items::dic_cactorn,
+        &bn::sprite_items::dic_embit,
+        &bn::sprite_items::dic_flarix,
+        &bn::sprite_items::dic_infernox,
+        &bn::sprite_items::dic_ashpup,
+        &bn::sprite_items::dic_blazehound,
+        &bn::sprite_items::dic_puddlet,
+        &bn::sprite_items::dic_tidefrog,
+        &bn::sprite_items::dic_torrentoad,
+        &bn::sprite_items::dic_shellby,
+        &bn::sprite_items::dic_krakshell,
+        &bn::sprite_items::dic_voltick,
+        &bn::sprite_items::dic_joltbeetle,
+        &bn::sprite_items::dic_sparkfuzz,
+        &bn::sprite_items::dic_stormwool,
+        &bn::sprite_items::dic_mindlet,
+        &bn::sprite_items::dic_oculord,
+        &bn::sprite_items::dic_wispy,
+        &bn::sprite_items::dic_phantorb,
+        &bn::sprite_items::dic_pebbit,
+        &bn::sprite_items::dic_boulderon,
+        &bn::sprite_items::dic_jabbit,
+        &bn::sprite_items::dic_kickaroo,
+        &bn::sprite_items::dic_shadepup,
+        &bn::sprite_items::dic_nightfang,
+        &bn::sprite_items::dic_sneakat,
+        &bn::sprite_items::dic_boltnut,
+        &bn::sprite_items::dic_gearhulk,
+        &bn::sprite_items::dic_ironclad,
+        &bn::sprite_items::dic_clinkbug,
+        &bn::sprite_items::dic_puffkin,
+        &bn::sprite_items::dic_glimmerpuff,
+        &bn::sprite_items::dic_pixibell,
+        &bn::sprite_items::dic_wyrmlet,
+        &bn::sprite_items::dic_drakewing,
+        &bn::sprite_items::dic_skyrex,
+        &bn::sprite_items::dic_chirpin,
+        &bn::sprite_items::dic_gustwing,
+        &bn::sprite_items::dic_lumpo,
+        &bn::sprite_items::dic_voltitan,
+        &bn::sprite_items::dic_omniscle,
+        &bn::sprite_items::dic_champaroo,
+        &bn::sprite_items::dic_eclipsor,
+        &bn::sprite_items::dic_seraphluff,
+        &bn::sprite_items::dic_tempestalon,
+        &bn::sprite_items::dic_vinelet,
+        &bn::sprite_items::dic_creepvine,
+        &bn::sprite_items::dic_verdanaga,
+        &bn::sprite_items::dic_wickit,
+        &bn::sprite_items::dic_lanternix,
+        &bn::sprite_items::dic_pyrowisp,
+        &bn::sprite_items::dic_drizzlet,
+        &bn::sprite_items::dic_rainwing,
+        &bn::sprite_items::dic_monsoar,
+        &bn::sprite_items::dic_rivetpup,
+        &bn::sprite_items::dic_bolthound,
+        &bn::sprite_items::dic_titanhound,
     };
 
     constexpr const bn::sprite_item* block_sprites[] = {
