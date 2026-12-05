@@ -356,7 +356,7 @@ title_choice title_scene(uint32_t& seed, bool show_menu, int menu_index)
                 selected = (selected + (bn::keypad::up_pressed() ? 2 : 1)) % 3;
             }
 
-            cursor = ui::icon(ui::icon_arrow_r, 70, 116 + selected * 12);
+            cursor = ui::icon(ui::icon_arrow_r, 64, 116 + selected * 12);
 
             if(bn::keypad::start_pressed() || bn::keypad::a_pressed())
             {

@@ -240,7 +240,7 @@ void records_scene()
         {
             line.append(" *");
         }
-        rows[i].set(14, 24 + i * 15, line);
+        rows[i].set(18, 24 + i * 15, line);
     }
 
     footer.set(120, 150, "^v: select   B: back   * cleared", ui::align::center);
