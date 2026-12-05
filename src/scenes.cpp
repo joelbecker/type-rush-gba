@@ -575,6 +575,7 @@ void evolve_scene()
     cfg.title = ready ? "Evolution! Choose who evolves" : "Nobody can evolve right now";
     cfg.choose = "evolve";
     cfg.cancel = ready ? "skip" : "continue";
+    cfg.party_and_map = true;
     int chosen = pick_carousel(cfg, options, n, start);
 
     if(ready == 0)

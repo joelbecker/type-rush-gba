@@ -1950,14 +1950,15 @@ void trainer_preview(const map_node& node, int floor)
 
         // ---- left: your party
         ui::text_line you;
-        ui::text_line pick;
         you.set(6, 4, "YOU", ui::align::left, true);
-        pick.set(6, 22, "Pick your lead");
 
         ui::creature_sprite party[max_party];
         bn::optional<bn::sprite_ptr> faint_marks[max_party];
         auto cell_x = [](int i) { return 6 + (i % 3) * 34; };
-        auto cell_y = [](int i) { return 36 + (i / 3) * 34; };
+        // rows on the same 36 px pitch as the trainer's team, both centred on y = 90
+        int party_rows = (g_run.party_count + 2) / 3;
+        int party_top = 38 + (3 - party_rows) * 18;
+        auto cell_y = [party_top](int i) { return party_top + (i / 3) * 36; };
 
         for(int i = 0; i < g_run.party_count; ++i)
         {
@@ -2034,20 +2035,20 @@ void trainer_preview(const map_node& node, int floor)
                 {
                     name.append("  FAINTED");
                 }
-                detail_name.set(6, 110, name);
+                detail_name.set(6, 22, name);
 
                 detail_chips.clear();
-                detail_chips.push_back(ui::mini_type_icon(si.type, 6, 121));
-                detail_bar.create(18, 121, 6);
+                detail_chips.push_back(ui::mini_type_icon(si.type, 6, 33));
+                detail_bar.create(18, 33, 6);
                 detail_bar.set(m.hp, member_max_hp(m));
 
-                detail_weak.set(6, 131, "weak");
+                detail_weak.set(6, 43, "weak");
                 int n = 0;
                 for(int t = 0; t < ptype::count && ! detail_chips.full(); ++t)
                 {
                     if(type_effectiveness[t][si.type] > 100)
                     {
-                        detail_chips.push_back(ui::mini_type_icon(t, 30 + n * 9, 131));
+                        detail_chips.push_back(ui::mini_type_icon(t, 30 + n * 9, 43));
                         ++n;
                     }
                 }
