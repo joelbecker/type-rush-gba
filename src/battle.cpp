@@ -26,6 +26,7 @@
 #include "board.h"
 #include "dex.h"
 #include "settings.h"
+#include "records.h"
 #include "gen_sprites.h"
 #include "gen_trainers.h"
 #include "ui.h"
@@ -1818,6 +1819,12 @@ battle_result battle::run()
         if(_enemy_hp <= 0)
         {
             _enemy_hp = 0;
+            int points = score_for_ko(_enemy_level, _enemy_max_hp);
+            g_run.score += points;
+            bn::string<24> gained = "+";
+            gained.append(bn::to_string<8>(points));
+            gained.append(" pts");
+            _show_toast(gained);
 
             if(_team_index + 1 >= _node.team_size)
             {

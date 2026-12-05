@@ -71,6 +71,7 @@ struct run_state
     int floor = -1;     // floor of the node we are standing on (-1 = start of the act)
     int lane = 0;
     int battles_won = 0;
+    int score = 0;      // points from knocked out enemy creatures (see score_for_ko)
     uint32_t seed = 1;
 
     uint32_t rand();

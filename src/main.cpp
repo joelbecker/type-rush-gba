@@ -4,6 +4,7 @@
 #include "bn_log_level.h"
 
 #include "dex.h"
+#include "records.h"
 #include "scenes.h"
 #include "settings.h"
 #include "bn_string.h"
@@ -105,6 +106,7 @@ bool play_run(uint32_t seed, bool restarted)
 
                 if(result == battle_result::restart)
                 {
+                    records_add_run(false);   // an abandoned run still counts what it beat
                     return true;
                 }
 
@@ -170,21 +172,33 @@ int main()
     bn::assert::set_callback(log_assert);
     settings_load();
     dex_load();
+    records_load();
     bool show_menu = false;
+    int menu_index = 0;
 
     while(true)
     {
         uint32_t seed = 0;
-        title_choice choice = title_scene(seed, show_menu);
+        title_choice choice = title_scene(seed, show_menu, menu_index);
 
         if(choice == title_choice::dex)
         {
             dex_scene();
             show_menu = true;
+            menu_index = 1;
+            continue;
+        }
+
+        if(choice == title_choice::records)
+        {
+            records_scene();
+            show_menu = true;
+            menu_index = 2;
             continue;
         }
 
         show_menu = false;
+        menu_index = 0;
         bool restarted = false;
 
         // "Restart run" goes straight to a new set of starters, with the same settings

@@ -325,6 +325,7 @@ private:
     bn::optional<bn::sprite_ptr> _marker;
 
     ui::text_line _header;
+    ui::text_line _score;
     ui::text_line _info;
     bn::vector<bn::sprite_ptr, max_team> _info_chips;
     ui::text_line _controls;
@@ -676,6 +677,9 @@ private:
         h.append("/");
         h.append(bn::to_string<4>(map_floors));
         _header.set(4, 2, h);
+        bn::string<24> score = "Score ";
+        score.append(bn::to_string<12>(g_run.score));
+        _score.set(4, 12, score);
         _controls.set(120, 150, _view_only ? "^v look   L/R scroll   B back" :
                                              "A go  START party  SEL types  L/R look",
                       ui::align::center);

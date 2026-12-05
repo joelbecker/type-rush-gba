@@ -9,6 +9,7 @@
 #include "bn_vector.h"
 
 #include "dex.h"
+#include "records.h"
 #include "gen_sprites.h"
 #include "ui.h"
 
@@ -288,13 +289,13 @@ void message_scene(const char* line1, const char* line2, int species)
     }
 }
 
-title_choice title_scene(uint32_t& seed, bool show_menu)
+title_choice title_scene(uint32_t& seed, bool show_menu, int menu_index)
 {
     bn::regular_bg_ptr bg = menu_bg();
     ui::text_line title;
     ui::text_line sub;
     ui::text_line press;
-    ui::text_line items[2];
+    ui::text_line items[3];
     ui::text_line dex_count;
     ui::creature_sprite c1;
     ui::creature_sprite c2;
@@ -302,19 +303,19 @@ title_choice title_scene(uint32_t& seed, bool show_menu)
     bn::vector<bn::sprite_ptr, ptype::count> blocks;
     bn::optional<bn::sprite_ptr> cursor;
 
-    title.set(120, 14, "TYPE  RUSH", ui::align::center, true);
+    title.set(120, 14, "PUZMON RUSH ADVANCE", ui::align::center, true);
     sub.set(120, 34, "a panel-swap roguelike", ui::align::center);
     for(int t = 0; t < ptype::count; ++t)
     {
         blocks.push_back(ui::block_icon(t, 26 + t * 17, 48));
     }
 
-    c1.create(gen::species_count > 6 ? 6 : 0, 56, 96);
-    c2.create(gen::species_count > 36 ? 36 : 0, 120, 92);
-    c3.create(gen::species_count > 11 ? 11 : 0, 184, 96, true);
+    c1.create(gen::species_count > 6 ? 6 : 0, 56, 88);
+    c2.create(gen::species_count > 36 ? 36 : 0, 120, 84);
+    c3.create(gen::species_count > 11 ? 11 : 0, 184, 88, true);
 
     uint32_t counter = 0;
-    int selected = show_menu ? 1 : 0;
+    int selected = menu_index;
     bool menu = false;
     ui::wait_frames(1);
 
@@ -337,12 +338,13 @@ title_choice title_scene(uint32_t& seed, bool show_menu)
             {
                 menu = true;
                 press.clear();
-                items[0].set(120, 128, "NEW RUN", ui::align::center);
-                items[1].set(120, 140, "T-MON DEX", ui::align::center);
+                items[0].set(120, 120, "NEW RUN", ui::align::center);
+                items[1].set(120, 132, "PUZDEX", ui::align::center);
+                items[2].set(120, 144, "HIGH SCORES", ui::align::center);
                 bn::string<24> count = bn::to_string<4>(dex_caught_count());
                 count.append("/");
                 count.append(bn::to_string<4>(gen::species_count));
-                dex_count.set(176, 140, count);
+                dex_count.set(156, 132, count);
                 ui::wait_frames(1);
                 continue;
             }
@@ -351,15 +353,15 @@ title_choice title_scene(uint32_t& seed, bool show_menu)
         {
             if(bn::keypad::up_pressed() || bn::keypad::down_pressed())
             {
-                selected = 1 - selected;
+                selected = (selected + (bn::keypad::up_pressed() ? 2 : 1)) % 3;
             }
 
-            cursor = ui::icon(ui::icon_arrow_r, 70, 124 + selected * 12);
+            cursor = ui::icon(ui::icon_arrow_r, 70, 116 + selected * 12);
 
             if(bn::keypad::start_pressed() || bn::keypad::a_pressed())
             {
                 seed = counter * 2654435761u + 12345u;
-                return selected == 0 ? title_choice::new_run : title_choice::dex;
+                return selected == 0 ? title_choice::new_run : selected == 1 ? title_choice::dex : title_choice::records;
             }
         }
 
@@ -803,23 +805,51 @@ void end_scene(bool victory)
     ui::text_line a;
     ui::text_line b;
     ui::text_line c;
+    ui::text_line d;
+    ui::text_line e;
     ui::creature_sprite creatures[max_party];
 
-    a.set(120, 20, victory ? "CHAMPION!" : "RUN OVER", ui::align::center, true);
+    int rank = records_add_run(victory);
+
+    a.set(120, 12, victory ? "CHAMPION!" : "RUN OVER", ui::align::center, true);
     bn::string<48> s = "Battles won: ";
     s.append(bn::to_string<4>(g_run.battles_won));
     s.append("   Act ");
     s.append(bn::to_string<4>(g_run.act + 1));
     s.append("  Floor ");
     s.append(bn::to_string<4>(g_run.floor + 1));
-    b.set(120, 44, s, ui::align::center);
-    c.set(120, 146, "A: back to title", ui::align::center);
+    b.set(120, 32, s, ui::align::center);
+
+    bn::string<48> score = "Score ";
+    score.append(bn::to_string<12>(g_run.score));
+    if(rank >= 0)
+    {
+        score.append(rank == 0 ? "   NEW BEST!" : "   High score #");
+        if(rank > 0)
+        {
+            score.append(bn::to_string<4>(rank + 1));
+        }
+    }
+    d.set(120, 122, score, ui::align::center);
+
+    bn::string<48> rating = "Difficulty: power ";
+    int power = difficulty_power();
+    int speed = difficulty_speed();
+    rating.append(bn::to_string<4>(power / 10));
+    rating.append(".");
+    rating.append(bn::to_string<4>(power % 10));
+    rating.append("  speed ");
+    rating.append(bn::to_string<4>(speed / 10));
+    rating.append(".");
+    rating.append(bn::to_string<4>(speed % 10));
+    e.set(120, 134, rating, ui::align::center);
+    c.set(120, 148, "A: back to title", ui::align::center);
 
     int spacing = g_run.party_count > 4 ? 40 : 60;
     for(int i = 0; i < g_run.party_count; ++i)
     {
         int x = 120 + ((2 * i - (g_run.party_count - 1)) * spacing) / 2;
-        creatures[i].create(g_run.party[i].species, x, 96);
+        creatures[i].create(g_run.party[i].species, x, 76);
     }
 
     ui::wait_frames(30);

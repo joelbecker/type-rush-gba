@@ -7,6 +7,7 @@
 #include "bn_sram.h"
 #include "bn_string.h"
 
+#include "records.h"
 #include "ui.h"
 
 settings_data g_settings;
@@ -19,7 +20,7 @@ namespace
 //                                name                     default min  max  step  help
 const setting_def setting_defs[setting_count] = {
     { "Rise speed",               6,   0,  60,  1, "Starting stack rise speed" },
-    { "Rise +1 every N floors",   2,   0,  12,  1, "Floors per +1 rise speed (0 = never)" },
+    { "Rise +1 every N floors",   2,   0,  12,  1, "Floors per +1 rise (0 = never)" },
     { "Rise +in battle",          1,   0,  10,  1, "Rise speed added every ramp" },
     { "Ramp interval (s)",        30,  5, 120,  5, "Seconds between in-battle ramps" },
     { "Raise speed (SELECT)",     2,   1,   8,  1, "Pixels/frame when holding SELECT" },
@@ -29,7 +30,7 @@ const setting_def setting_defs[setting_count] = {
     { "Garbage +1 wide every",    3,   1,  12,  1, "Floors per extra garbage width" },
     { "2-row garbage from fl.",   6,   1,  12,  1, "First floor with tall garbage" },
     { "2-row garbage chance %",   25,  0, 100,  5, "Chance a drop is 2 rows tall" },
-    { "Enemy type in garbage",    4,   0,  10,  1, "Weight of enemy type in broken garbage" },
+    { "Enemy type in garbage",    4,   0,  10,  1, "Enemy type weight, broken garbage" },
     { "Block types at start",     5,   3,  11,  1, "Distinct block types on floor 1" },
     { "+1 type every N floors",   3,   1,  12,  1, "Floors per extra block type" },
     { "Max block types",          7,   3,  11,  1, "Cap on distinct block types" },
@@ -53,7 +54,7 @@ const setting_def setting_defs[setting_count] = {
     { "Map: rest (fr)",           1,   0,  10,  1, "Relative share of rest nodes" },
     { "Map: rewards in a row",    1,   1,   4,  1, "Max non-battle nodes in a row" },
     { "Map: elites from floor",   5,   2,  11,  1, "First floor that can have elites" },
-    { "Colorless in garbage",     2,   0,  10,  1, "Weight of colorless in broken garbage" },
+    { "Colorless in garbage",     2,   0,  10,  1, "Colorless weight, broken garbage" },
     { "Stage 2 evolve min Lv",    0,   0,  60,  1, "Level needed to evolve (0 = any)" },
     { "Stage 3 evolve min Lv",    0,   0,  60,  1, "Level needed to evolve (0 = any)" },
     { "Starting party slots",     3,   1,   6,  1, "Party size limit at the start" },
@@ -64,7 +65,7 @@ const setting_def setting_defs[setting_count] = {
     { "Elite level mult %",       105, 50, 200,  5, "Elite trainer levels vs normal" },
     { "Boss level mult %",        110, 50, 200,  5, "Boss trainer levels vs normal" },
     { "B convert charge %",       200, 50, 600, 25, "B power charge, % of switch time" },
-    { "Type preview",             1,   0,   1,  1, "Show matchups for each new foe (1 = yes)" },
+    { "Type preview",             1,   0,   1,  1, "Matchups per new foe (1 = show)" },
 };
 
 void settings_reset()
@@ -138,7 +139,8 @@ void settings_scene()
         shown_y[s] = 0;
     }
 
-    title.set(120, 2, "DIFFICULTY SETTINGS", ui::align::center);
+    int shown_power = -1;
+    int shown_speed = -1;
     footer.set(120, 150, "</>: adjust  SEL: defaults  START: go", ui::align::center);
 
     ui::wait_frames(1);
@@ -256,6 +258,24 @@ void settings_scene()
             }
 
             marker = ui::icon(ui::icon_arrow_r, 0, top + (index - scroll) * row_h - 4);
+
+            // live difficulty ratings (10.0 = defaults)
+            int power = difficulty_power();
+            int speed = difficulty_speed();
+            if(power != shown_power || speed != shown_speed)
+            {
+                shown_power = power;
+                shown_speed = speed;
+                bn::string<48> t = "SETTINGS   Power ";
+                t.append(bn::to_string<4>(power / 10));
+                t.append(".");
+                t.append(bn::to_string<4>(power % 10));
+                t.append("   Speed ");
+                t.append(bn::to_string<4>(speed / 10));
+                t.append(".");
+                t.append(bn::to_string<4>(speed % 10));
+                title.set(120, 2, t, ui::align::center);
+            }
 
             if(shown_help != index)
             {
