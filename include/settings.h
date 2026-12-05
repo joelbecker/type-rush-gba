@@ -3,6 +3,8 @@
 
 // Difficulty settings: editable before each run and saved to SRAM.
 // To add a setting: add an id here and a row in setting_defs (settings.cpp), then read it with S(...).
+// g_settings holds what the player stored (the custom values and the categories); S() reads the
+// effective values, which settings_apply() derives from them (see difficulty.h).
 
 enum setting_id : int
 {
@@ -60,6 +62,14 @@ enum setting_id : int
     set_boss_level_mult,
     set_convert_time,
     set_type_preview,
+    // difficulty categories (see difficulty.h)
+    set_difficulty_mode,   // 0: Power / Pace categories, 1: custom (every parameter)
+    set_power_level,
+    set_pace_level,
+    set_power_step,
+    set_power_late,
+    set_pace_step,
+    set_pace_late,
     setting_count
 };
 
@@ -83,11 +93,14 @@ struct settings_data
 };
 
 extern settings_data g_settings;
+extern int g_effective[setting_count];
 
 inline int S(setting_id id)
 {
-    return g_settings.values[id];
+    return g_effective[id];
 }
+
+void settings_apply();   // recomputes g_effective from g_settings
 
 void settings_load();
 void settings_save();

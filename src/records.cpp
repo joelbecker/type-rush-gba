@@ -8,6 +8,7 @@
 #include "bn_sram.h"
 #include "bn_string.h"
 
+#include "difficulty.h"
 #include "settings.h"
 #include "ui.h"
 
@@ -28,33 +29,6 @@ namespace
 
     records_data g_records;
 
-    // One difficulty factor: r is the setting's challenge relative to the default, in thousandths
-    // (1000 = default, 2000 = twice as hard); weight (percent) is how much it counts.
-    int factor(int r, int weight)
-    {
-        int f = 1000 + (weight * (r - 1000)) / 100;
-        return f < 100 ? 100 : f;
-    }
-
-    int combine(const int* factors, int n)
-    {
-        int64_t p = 1000;
-        for(int i = 0; i < n; ++i)
-        {
-            p = (p * factors[i]) / 1000;
-        }
-
-        // 1000 (all defaults) rates 10.0
-        int rating = int(p / 10);
-        return rating < 0 ? 0 : rating > 999 ? 999 : rating;
-    }
-
-    int share(int part)
-    {
-        int total = S(set_map_battle) + S(set_map_elite) + S(set_map_catch) + S(set_map_evolve) + S(set_map_rest);
-        return total > 0 ? (part * 1000) / total : 0;
-    }
-
     void save()
     {
         g_records.magic = records_magic;
@@ -67,50 +41,6 @@ int score_for_ko(int level, int max_hp)
     int damage = S(set_player_damage);
     int effective_hp = (max_hp * 100) / (damage > 0 ? damage : 100);
     return (level * effective_hp) / 10;
-}
-
-int difficulty_power()
-{
-    int elite_share = share(S(set_map_elite));
-    int rest_share = share(S(set_map_rest));
-    int f[] = {
-        factor(S(set_enemy_hp) * 10, 100),
-        factor(100000 / S(set_player_damage), 100),
-        factor(((S(set_enemy_level) + 15) * 1000) / 30, 100),
-        factor(((S(set_overflow_damage) + 100) * 1000) / 200, 50),
-        factor(4000 / (S(set_levels_per_win) + 2), 50),
-        factor(60000 / (S(set_heal_after_win) + 40), 30),
-        factor(((S(set_elite_level_mult) + S(set_boss_level_mult)) * 1000) / 215, 50),
-        factor(((S(set_act_floor_step) + 10) * 1000) / 20, 30),
-        factor(6000 / (S(set_start_party_slots) + 3), 30),
-        factor(2000 / (S(set_party_slots_per_boss) + 1), 20),
-        factor(((elite_share + 125) * 1000) / 250, 30),
-        factor(250000 / (rest_share + 125), 30),
-    };
-    return combine(f, int(sizeof(f) / sizeof(f[0])));
-}
-
-int difficulty_speed()
-{
-    int per_floor = S(set_rise_per_floor) ? 20 / S(set_rise_per_floor) : 0;   // default 10
-    int f[] = {
-        factor(((S(set_rise_base) + 6) * 1000) / 12, 100),
-        factor(((per_floor + 10) * 1000) / 20, 50),
-        factor(((S(set_rise_ramp) * 30) / S(set_rise_ramp_secs) + 1) * 500, 30),
-        factor(((S(set_rise_max) + 16) * 1000) / 32, 50),
-        factor(130000 / S(set_attack_delay), 100),
-        factor(((S(set_attack_per_floor) + 6) * 1000) / 12, 30),
-        factor(10000 / (S(set_attack_min) + 5), 30),
-        factor(6000 / (S(set_garbage_width_floors) + 3), 30),
-        factor(((S(set_garbage_tall_chance) + 25) * 1000) / 50, 30),
-        factor(((S(set_types_start) + S(set_types_max)) * 1000) / 12, 70),
-        factor(50000 / (S(set_grace) + 25), 50),
-        factor(200000 / (S(set_stop_time) + 100), 30),
-        factor(((S(set_switch_time) + 100) * 1000) / 200, 20),
-        factor(((S(set_convert_time) + 200) * 1000) / 400, 20),
-        factor(60000 / (S(set_active_weight) + 30), 30),
-    };
-    return combine(f, int(sizeof(f) / sizeof(f[0])));
 }
 
 void records_load()
@@ -146,7 +76,7 @@ int records_add_run(bool cleared)
     score_record r = {};
     r.score = g_run.score;
     r.power = int16_t(difficulty_power());
-    r.speed = int16_t(difficulty_speed());
+    r.pace = int16_t(difficulty_pace());
     r.act = uint8_t(g_run.act);
     r.cleared = cleared ? 1 : 0;
     r.battles_won = uint8_t(g_run.battles_won > 255 ? 255 : g_run.battles_won);
@@ -296,8 +226,8 @@ void records_scene()
 
             bn::string<48> s1 = "Power ";
             append_rating(s1, r.power);
-            s1.append("  Speed ");
-            append_rating(s1, r.speed);
+            s1.append("  Pace ");
+            append_rating(s1, r.pace);
             info1.set(174, 112, s1, ui::align::center);
 
             bn::string<48> s2;

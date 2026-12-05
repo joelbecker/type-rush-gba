@@ -58,11 +58,13 @@ debug: debug-build
 assets:
     python3 tools/gen_assets.py
 
-# Run the host-side puzzle board tests
+# Run the host-side tests (puzzle board, difficulty categories)
 test:
     mkdir -p build_host
     /Library/Developer/CommandLineTools/usr/bin/clang++ -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk -std=c++20 -O1 -Wall -I include tests/test_board.cpp src/board.cpp -o build_host/test_board
     ./build_host/test_board
+    /Library/Developer/CommandLineTools/usr/bin/clang++ -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk -std=c++20 -O1 -Wall -I include tests/test_difficulty.cpp src/difficulty.cpp src/setting_defs.cpp -o build_host/test_difficulty
+    ./build_host/test_difficulty
 
 clean:
     make clean

@@ -5,6 +5,7 @@
 #include "gen_trainers.h"
 
 settings_data g_settings;
+int g_effective[setting_count];
 
 int main()
 {
@@ -14,7 +15,7 @@ int main()
     defaults[set_map_elite_from] = 5; defaults[set_elite_bonus_evolve] = 1;
     defaults[set_enemy_level] = 15; defaults[set_act_floor_step] = 10; defaults[set_start_party_slots] = 3;
     defaults[set_elite_level_mult] = 105; defaults[set_boss_level_mult] = 110;
-    for(int i = 0; i < setting_count; ++i) g_settings.values[i] = defaults[i];
+    for(int i = 0; i < setting_count; ++i) g_effective[i] = defaults[i];
 
     // every fight has a trainer of the right kind and a full team of distinct types
     int bad_teams = 0;
@@ -77,9 +78,9 @@ int main()
             }
     }
     // with an evolution level set, evolve nodes appear only where the lead is sure to meet it
-    g_settings.values[set_levels_per_win] = 2;
-    g_settings.values[set_evo_level_2] = 14;
-    g_settings.values[set_evo_level_3] = 24;
+    g_effective[set_levels_per_win] = 2;
+    g_effective[set_evo_level_2] = 14;
+    g_effective[set_evo_level_3] = 24;
     int early_evolves = 0, evolves = 0;
     for(unsigned seed = 1; seed <= 2000; ++seed)
     {
@@ -108,9 +109,9 @@ int main()
             }
     }
     printf("evolve nodes with min Lv 14: %d, reachable below Lv 14: %d\n", evolves, early_evolves);
-    g_settings.values[set_levels_per_win] = 0;
-    g_settings.values[set_evo_level_2] = 0;
-    g_settings.values[set_evo_level_3] = 0;
+    g_effective[set_levels_per_win] = 0;
+    g_effective[set_evo_level_2] = 0;
+    g_effective[set_evo_level_3] = 0;
 
     const char* names[7] = { "none", "battle", "elite", "catch", "evolve", "rest", "boss" };
     int total = 0;

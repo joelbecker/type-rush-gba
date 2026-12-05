@@ -834,11 +834,11 @@ void end_scene(bool victory)
 
     bn::string<48> rating = "Difficulty: power ";
     int power = difficulty_power();
-    int speed = difficulty_speed();
+    int speed = difficulty_pace();
     rating.append(bn::to_string<4>(power / 10));
     rating.append(".");
     rating.append(bn::to_string<4>(power % 10));
-    rating.append("  speed ");
+    rating.append("  pace ");
     rating.append(bn::to_string<4>(speed / 10));
     rating.append(".");
     rating.append(bn::to_string<4>(speed % 10));
