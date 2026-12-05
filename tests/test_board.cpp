@@ -308,6 +308,33 @@ static void test_no_initial_matches()
     }
 }
 
+static void test_convert_cursor()
+{
+    board b;
+    setup(b);
+    int y = board::rows - 1;
+    b.debug_set(0, y, 1);
+    b.debug_set(1, y, 1);
+    b.debug_set(2, y, 2);
+    b.debug_set(3, y, 3);
+    board_input in;
+    in.move_y = board::rows;   // clamps to the bottom row
+    b.update(in);
+    CHECK(b.cursor_x() == 2 && b.cursor_y() == y);
+    CHECK(b.convert_cursor(1) == 2);
+    CHECK(b.convert_cursor(1) == 0);   // already that type
+    int matches = 0;
+    run(b, 120, {}, &matches);
+    CHECK(matches == 1);
+    CHECK(count_blocks(b) == 0);
+
+    // garbage and empty cells are left alone
+    board g;
+    setup(g);
+    g.update(in);
+    CHECK(g.convert_cursor(4) == 0);
+}
+
 int main()
 {
     test_horizontal_match();
@@ -318,6 +345,7 @@ int main()
     test_garbage_break();
     test_topout();
     test_garbage_room_limit();
+    test_convert_cursor();
     test_no_initial_matches();
     test_spawn_distinct_cap();
     printf(failures ? "%d FAILURES\n" : "all tests passed\n", failures);

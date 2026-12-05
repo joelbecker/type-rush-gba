@@ -111,6 +111,23 @@ void board::debug_clear()
     }
 }
 
+int board::convert_cursor(int type)
+{
+    int changed = 0;
+
+    for(int x = _cursor_x; x <= _cursor_x + 1; ++x)
+    {
+        cell& c = _cells[_cursor_y][x];
+        if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type != type)
+        {
+            c.type = uint8_t(type);
+            ++changed;
+        }
+    }
+
+    return changed;
+}
+
 void board::debug_set(int x, int y, int type)
 {
     cell& c = _cells[y][x];

@@ -165,7 +165,7 @@ public:
         bn::blending::set_transparency_alpha(1);
     }
 
-    bool run();
+    battle_result run();
 
 private:
     const map_node& _node;
@@ -200,6 +200,9 @@ private:
     int _active = 0;
     int _target = -1;
     int _charge = 0;
+    int _lr_dir = 0;          // the shoulder button being held (-1 L, +1 R, 0 none)
+    int _lr_frames = 0;       // how long it has been held
+    int _convert_charge = 0;  // B power
     ui::creature_sprite _player_sprite;
     ui::bar _player_hp_bar;
     ui::bar _charge_bar;
@@ -212,6 +215,7 @@ private:
     bn::optional<bn::sprite_ptr> _target_marker;
     ui::text_line _hint;
     ui::text_line _hint2;
+    ui::text_line _hint3;
     bn::optional<bn::sprite_ptr> _emblems[pz::board::max_pieces];
     ui::bar _grace_bar;
     int _grace_color = -1;
@@ -275,18 +279,20 @@ private:
     void _handle_events();
     void _update_enemy();
     bool _update_switch();
-    int _next_alive(int from) const;
+    bool _update_convert(bool switching);
+    int _switch_need();
+    int _next_alive(int from, int dir = 1) const;
     void _do_switch(int to);
     int _attack_damage(const pz::board_event& e, int& best_eff);
     int _topout_damage(const pz::board_event& e);
     void _frame_update(bool board_active, const pz::board_input& input);
 };
 
-int battle::_next_alive(int from) const
+int battle::_next_alive(int from, int dir) const
 {
     for(int i = 1; i <= g_run.party_count; ++i)
     {
-        int idx = (from + i) % g_run.party_count;
+        int idx = (from + dir * i + g_run.party_count * 2) % g_run.party_count;
         if(idx != _active && g_run.party[idx].hp > 0)
         {
             return idx;
@@ -713,6 +719,8 @@ void battle::_faint_sequence(int next)
     pz::board_input idle_input;
     const species_info& s = active_species();
     _charge = 0;
+    _lr_dir = 0;
+    _convert_charge = 0;
     _charge_bar.set_visible(false);
     _refresh_party();
     _ko_shake = 40;
@@ -1469,52 +1477,128 @@ void battle::_do_switch(int to)
     _refresh_party();
 }
 
+int battle::_switch_need()
+{
+    int need = 150 - species_of(active().species).spd;
+    if(need < 30) need = 30;
+    need = (need * S(set_switch_time)) / 100;
+    return need < 1 ? 1 : need;
+}
+
+// L / R: a tap moves the switch target (L back, R forward), holding either one charges a switch
+// to the marked partner. Returns true while charging (swapping is locked).
 bool battle::_update_switch()
 {
-    // returns true while charging (board locked)
-    if(bn::keypad::b_pressed() && _target >= 0)
+    constexpr int tap_frames = 10;
+
+    if(bn::keypad::l_pressed() || bn::keypad::r_pressed())
     {
-        int next = _next_alive(_target);
-        if(next >= 0)
-        {
-            _target = next;
-            _refresh_party();
-        }
+        _lr_dir = bn::keypad::l_pressed() ? -1 : 1;
+        _lr_frames = 0;
     }
 
-    if(_target < 0)
+    if(_lr_dir == 0)
     {
+        return false;
+    }
+
+    bool held = _lr_dir < 0 ? bn::keypad::l_held() : bn::keypad::r_held();
+
+    if(! held)
+    {
+        if(_lr_frames <= tap_frames && _target >= 0)
+        {
+            int next = _next_alive(_target, _lr_dir);
+            if(next >= 0)
+            {
+                _target = next;
+                _refresh_party();
+            }
+        }
+
+        _lr_dir = 0;
         _charge = 0;
         _charge_bar.set_visible(false);
         return false;
     }
 
-    if(bn::keypad::l_held())
+    ++_lr_frames;
+
+    if(_lr_frames <= tap_frames || _target < 0)
     {
-        int need = 150 - species_of(active().species).spd;
-        if(need < 30) need = 30;
-        need = (need * S(set_switch_time)) / 100;
-        if(need < 1) need = 1;
-
-        ++_charge;
-        _charge_bar.set_visible(true);
-        _charge_bar.set(_charge, need, ui::bar_blue);
-
-        if(_charge >= need)
-        {
-            _charge = 0;
-            _charge_bar.set_visible(false);
-            _do_switch(_target);
-            _show_toast("Switched!");
-            return false;
-        }
-
-        return true;
+        return false;
     }
 
-    _charge = 0;
-    _charge_bar.set_visible(false);
-    return false;
+    int need = _switch_need();
+    _charge = _lr_frames - tap_frames;
+    _charge_bar.set_visible(true);
+    _charge_bar.set(_charge, need, ui::bar_blue);
+
+    if(_charge >= need)
+    {
+        _lr_dir = 0;
+        _charge = 0;
+        _charge_bar.set_visible(false);
+        _do_switch(_target);
+        _show_toast("Switched!");
+        return false;
+    }
+
+    return true;
+}
+
+// B (held): charges a power that turns the two blocks under the cursor into your type.
+// Takes set_convert_time % of the switch time. Returns true while charging.
+bool battle::_update_convert(bool switching)
+{
+    if(switching || ! bn::keypad::b_held())
+    {
+        if(_convert_charge)
+        {
+            _convert_charge = 0;
+            if(! switching)
+            {
+                _charge_bar.set_visible(false);
+            }
+        }
+
+        return false;
+    }
+
+    int need = (_switch_need() * S(set_convert_time)) / 100;
+    if(need < 1) need = 1;
+
+    if(_convert_charge < need)
+    {
+        ++_convert_charge;
+    }
+
+    _charge_bar.set_visible(true);
+    _charge_bar.set(_convert_charge, need, ui::bar_orange);
+
+    if(_convert_charge >= need)
+    {
+        // a full charge waits (held) until there is something under the cursor to convert
+        int type = active_species().type;
+        int changed = _board.convert_cursor(type);
+
+        if(changed)
+        {
+            for(int i = 0; i < 2; ++i)
+            {
+                int x, y;
+                _cell_center(_board.cursor_x() + i, _board.cursor_y(), x, y);
+                _spark(x, y, spark_puff);
+            }
+
+            _convert_charge = 0;
+            _charge_bar.set_visible(false);
+            _show_toast("Converted!");
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void battle::_frame_update(bool board_active, const pz::board_input& input)
@@ -1576,6 +1660,8 @@ void battle::_next_enemy_sequence()
     }
 
     _charge = 0;
+    _lr_dir = 0;
+    _convert_charge = 0;
     _charge_bar.set_visible(false);
     _enemy_sprite.flash(20);
 
@@ -1598,14 +1684,15 @@ void battle::_next_enemy_sequence()
     _load_enemy(_team_index + 1);
     _enemy_sprite.flash(16);
     _hint2.clear();
-    _show_legend(true);
+    bool preview = S(set_type_preview);
+    _show_legend(preview);
 
     bn::string<32> sends = gen::trainers[_node.trainer].names[_node.trainer_name];
     sends.append(" sends out");
-    _hint.set(56, 124, sends, ui::align::center);
-    _hint2.set(56, 138, species_of(_enemy_species).name, ui::align::center, true);
+    _hint.set(56, preview ? 124 : 60, sends, ui::align::center);
+    _hint2.set(56, preview ? 138 : 74, species_of(_enemy_species).name, ui::align::center, true);
 
-    for(int i = 0; i < 90; ++i)
+    for(int i = 0; i < (preview ? 90 : 60); ++i)
     {
         _frame_update(false, idle_input);
     }
@@ -1615,16 +1702,17 @@ void battle::_next_enemy_sequence()
     _hint2.clear();
 }
 
-bool battle::run()
+battle_result battle::run()
 {
     _setup();
 
     pz::board_input idle_input;
 
-    // intro: show the type matchup for this enemy
-    _show_legend(true);
-    _hint.set(56, 136, "READY", ui::align::center, true);
-    for(int i = 0; i < 100; ++i)
+    // intro: show the type matchup for this enemy (unless the preview is turned off)
+    bool preview = S(set_type_preview);
+    _show_legend(preview);
+    _hint.set(56, preview ? 136 : 72, "READY", ui::align::center, true);
+    for(int i = 0; i < (preview ? 100 : 50); ++i)
     {
         _frame_update(false, idle_input);
     }
@@ -1637,38 +1725,83 @@ bool battle::run()
     _hint.clear();
 
     bool paused = false;
+    int pause_choice = 0;      // 0 resume, 1 restart run
+    bool confirm = false;
+
+    auto draw_pause = [&]() {
+        _hint.set(56, 118, "PAUSE", ui::align::center, true);
+        _hint2.set(56, 134, pause_choice == 0 ? "> Resume <" : "Resume", ui::align::center);
+        _hint3.set(56, 146, pause_choice == 1 ? (confirm ? "> A: sure? <" : "> Restart run <") : "Restart run",
+                   ui::align::center);
+    };
 
     while(true)
     {
-        if(bn::keypad::start_pressed())
-        {
-            paused = ! paused;
-            if(paused)
-            {
-                _show_legend(true);
-                _hint.set(56, 136, "PAUSE", ui::align::center, true);
-            }
-            else
-            {
-                _show_legend(false);
-                _hint.clear();
-            }
-        }
+        bool resume = false;
 
         if(paused)
         {
+            if(bn::keypad::up_pressed() || bn::keypad::down_pressed())
+            {
+                pause_choice = 1 - pause_choice;
+                confirm = false;
+                draw_pause();
+            }
+            else if(bn::keypad::a_pressed())
+            {
+                if(pause_choice == 0)
+                {
+                    resume = true;
+                }
+                else if(! confirm)
+                {
+                    confirm = true;
+                    draw_pause();
+                }
+                else
+                {
+                    return battle_result::restart;
+                }
+            }
+            else if(bn::keypad::start_pressed())
+            {
+                resume = true;
+            }
+
+            if(resume)
+            {
+                paused = false;
+                _show_legend(false);
+                _hint.clear();
+                _hint2.clear();
+                _hint3.clear();
+            }
+            else
+            {
+                _frame_update(false, idle_input);
+                continue;
+            }
+        }
+        else if(bn::keypad::start_pressed())
+        {
+            paused = true;
+            pause_choice = 0;
+            confirm = false;
+            _show_legend(true);
+            draw_pause();
             _frame_update(false, idle_input);
             continue;
         }
 
         _dpad.update();
         bool charging = _update_switch();
+        charging = _update_convert(charging) || charging;
 
         pz::board_input input;
         input.move_x = _dpad.dx();
         input.move_y = _dpad.dy();
         input.swap = bn::keypad::a_pressed();
-        input.raise = bn::keypad::r_held();
+        input.raise = bn::keypad::select_held();
         input.locked = charging;
 
         // the stack slowly speeds up during long battles
@@ -1709,7 +1842,7 @@ bool battle::run()
                 {
                     _frame_update(false, idle_input);
                 }
-                return false;
+                return battle_result::lost;
             }
         }
     }
@@ -1728,7 +1861,7 @@ bool battle::run()
     {
         _frame_update(false, idle_input);
     }
-    return true;
+    return battle_result::won;
 }
 
 }
@@ -1950,7 +2083,7 @@ void trainer_preview(const map_node& node, int floor)
 
 }
 
-bool battle_scene(const map_node& node, int floor)
+battle_result battle_scene(const map_node& node, int floor)
 {
     trainer_preview(node, floor);
     bn::unique_ptr<battle> b(new battle(node, floor));

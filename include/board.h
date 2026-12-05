@@ -106,6 +106,9 @@ public:
     // garbage
     bool queue_garbage(int w, int h);
 
+    // power: turns the idle blocks under the cursor into the given type; returns how many changed
+    int convert_cursor(int type);
+
     // queries
     const cell& at(int x, int y) const { return _cells[y][x]; }
     int next_type(int x) const { return _next[x]; }

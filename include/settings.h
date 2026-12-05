@@ -58,6 +58,8 @@ enum setting_id : int
     set_boss_levels,
     set_elite_level_mult,
     set_boss_level_mult,
+    set_convert_time,
+    set_type_preview,
     setting_count
 };
 

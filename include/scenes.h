@@ -4,10 +4,11 @@
 #include "run_state.h"
 
 enum class title_choice { new_run, dex };
+enum class battle_result { won, lost, restart };
 
 // Title screen with the main menu. show_menu skips "PRESS START" (coming back from the Dex).
 title_choice title_scene(uint32_t& seed, bool show_menu = false);
-bool battle_scene(const map_node& node, int floor);
+battle_result battle_scene(const map_node& node, int floor);
 void map_scene_select(int& out_floor, int& out_lane);
 void map_scene_view();   // read-only look at the map (B closes)
 void starter_scene();

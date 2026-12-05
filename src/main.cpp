@@ -72,9 +72,14 @@ void after_boss()
                                                            : "A new road, tougher trainers.");
 }
 
-void play_run(uint32_t seed)
+// Plays one run. Returns true when the player chose "Restart run" from the pause menu.
+bool play_run(uint32_t seed, bool restarted)
 {
-    settings_scene();
+    if(! restarted)
+    {
+        settings_scene();
+    }
+
     g_run.reset(seed);
     starter_scene();
 
@@ -95,10 +100,19 @@ void play_run(uint32_t seed)
         case node_kind::battle:
         case node_kind::elite:
         case node_kind::boss:
-            if(! battle_scene(node, f))
             {
-                end_scene(false);
-                return;
+                battle_result result = battle_scene(node, f);
+
+                if(result == battle_result::restart)
+                {
+                    return true;
+                }
+
+                if(result == battle_result::lost)
+                {
+                    end_scene(false);
+                    return false;
+                }
             }
 
             if(node.kind == node_kind::boss)
@@ -107,7 +121,7 @@ void play_run(uint32_t seed)
                 {
                     ++g_run.battles_won;
                     end_scene(true);
-                    return;
+                    return false;
                 }
 
                 after_boss();
@@ -171,7 +185,20 @@ int main()
         }
 
         show_menu = false;
-        BN_LOG("run start: seed ", seed);
-        play_run(seed);
+        bool restarted = false;
+
+        // "Restart run" goes straight to a new set of starters, with the same settings
+        while(true)
+        {
+            BN_LOG("run start: seed ", seed);
+            restarted = play_run(seed, restarted);
+
+            if(! restarted)
+            {
+                break;
+            }
+
+            seed = seed * 1664525u + 1013904223u;
+        }
     }
 }

@@ -22,7 +22,7 @@ const setting_def setting_defs[setting_count] = {
     { "Rise +1 every N floors",   2,   0,  12,  1, "Floors per +1 rise speed (0 = never)" },
     { "Rise +in battle",          1,   0,  10,  1, "Rise speed added every ramp" },
     { "Ramp interval (s)",        30,  5, 120,  5, "Seconds between in-battle ramps" },
-    { "R raise speed",            2,   1,   8,  1, "Pixels/frame when holding R" },
+    { "Raise speed (SELECT)",     2,   1,   8,  1, "Pixels/frame when holding SELECT" },
     { "Enemy attack delay %",     130, 50, 300, 10, "Time between garbage drops" },
     { "Attack faster/floor",      6,   0,  30,  1, "Frames cut from delay per floor" },
     { "Min attack delay (s)",     5,   2,  20,  1, "Floor on the attack delay" },
@@ -42,7 +42,7 @@ const setting_def setting_defs[setting_count] = {
     { "Overflow damage %",        100, 0, 400, 10, "Damage you take on overflow" },
     { "Enemy HP %",               100, 25, 400, 10, "Enemy max HP" },
     { "Enemy Lv per 10 floors",   15,  0,  40,  1, "Enemy level growth" },
-    { "Switch charge time %",     100, 25, 300, 10, "How long holding L takes" },
+    { "Switch charge time %",     100, 25, 300, 10, "How long holding L/R takes" },
     { "Levels per win",           2,   0,   5,  1, "Party levels gained per battle" },
     { "Heal after win %",         20,  0, 100,  5, "HP restored after each win" },
     { "Elite bonus evolve",       1,   0,   1,  1, "Elites grant an evolution (1 = yes)" },
@@ -63,6 +63,8 @@ const setting_def setting_defs[setting_count] = {
     { "Levels per boss win",      3,   0,   6,  1, "Party levels gained per boss" },
     { "Elite level mult %",       105, 50, 200,  5, "Elite trainer levels vs normal" },
     { "Boss level mult %",        110, 50, 200,  5, "Boss trainer levels vs normal" },
+    { "B convert charge %",       200, 50, 600, 25, "B power charge, % of switch time" },
+    { "Type preview",             1,   0,   1,  1, "Show matchups for each new foe (1 = yes)" },
 };
 
 void settings_reset()
