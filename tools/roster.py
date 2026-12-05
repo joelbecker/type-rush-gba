@@ -157,16 +157,85 @@ ROSTER = [
          stats=(130, 75, 70, 20), evo=[]),
 ]
 
+# ---------------- Added later. New species are appended (never inserted) so species ids, and
+# with them the Puzdex save bits, stay the same. The Puzdex lists them in DEX_ORDER below.
+ROSTER += [
+    # third stages for the two-stage lines of types that had no three-stage line
+    dict(key='voltitan', name='Voltitan', type='lightning', plan='bug', size=3, stage=3,
+         f=dict(bolt=True, horn=True, wings=True, fierce=True, stripes=True, shell_line=True), body=C('40404c'), accent=C('ffe030'), accent2=C('ffffa0'),
+         stats=(80, 105, 85, 115), evo=[]),
+    dict(key='omniscle', name='Omniscle', type='psychic', plan='floater', size=3, stage=3,
+         f=dict(cyclops=True, sparkles=True, tendrils=True, crown=True, wings=True), body=C('3a2a80'), accent=C('ffd040'),
+         accent2=C('ff40a0'), stats=(85, 120, 80, 100), evo=[]),
+    dict(key='champaroo', name='Champaroo', type='fighting', plan='biped', size=3, stage=3,
+         f=dict(ears='long', fists=True, fierce=True, big_tail=True, spikes=True), body=C('a04838'), belly=C('ffe8d0'),
+         accent=C('f0c030'), stats=(95, 125, 80, 95), evo=[]),
+    dict(key='eclipsor', name='Eclipsor', type='darkness', plan='quad', size=3, stage=3,
+         f=dict(ears='pointy', tail=True, fierce=True, fangs=True, mane_flame=True, horn=True), body=C('262632'),
+         belly=C('7a7a96'), accent=C('9a40e0'), accent2=C('e0b0ff'), stats=(90, 120, 80, 105), evo=[]),
+    dict(key='seraphluff', name='Seraphluff', type='fairy', plan='floater', size=3, stage=3,
+         f=dict(wings=True, sparkles=True, crown=True, petals=True), body=C('fff4f8'), belly=C('ffffff'), accent=C('ff70b0'),
+         accent2=C('ffd040'), stats=(110, 95, 90, 75), evo=[]),
+    dict(key='tempestalon', name='Tempestal', type='colorless', plan='bird', size=3, stage=3,
+         f=dict(crest=True, fierce=True), body=C('606c88'), belly=C('e8ecf8'), accent=C('283048'), accent2=C('ffe040'),
+         stats=(85, 100, 75, 125), evo=[]),
+
+    # new three-stage lines
+    dict(key='vinelet', name='Vinelet', type='grass', plan='serpent', size=0, stage=1,
+         f=dict(sprout=True), body=C('88c860'), belly=C('e8f8c0'), accent=C('3e9a3e'),
+         stats=(45, 55, 45, 60), evo=['creepvine']),
+    dict(key='creepvine', name='Creepvine', type='grass', plan='serpent', size=1, stage=2,
+         f=dict(spikes=True), body=C('68a848'), belly=C('d8f0b0'), accent=C('ef6f9a'),
+         stats=(60, 75, 60, 75), evo=['verdanaga']),
+    dict(key='verdanaga', name='Verdanaga', type='grass', plan='serpent', size=3, stage=3,
+         f=dict(spikes=True, horns=True, fierce=True), body=C('4a8a3a'), belly=C('c8e8a0'), accent=C('ff80a8'),
+         stats=(80, 100, 80, 90), evo=[]),
+    dict(key='wickit', name='Wickit', type='fire', plan='floater', size=0, stage=1,
+         f=dict(ghost=True), body=C('ffb060'), accent=C('ff5020'),
+         stats=(40, 65, 40, 70), evo=['lanternix']),
+    dict(key='lanternix', name='Lanternix', type='fire', plan='floater', size=1, stage=2,
+         f=dict(ghost=True, sparkles=True), body=C('f08a40'), accent=C('ff4010'), accent2=C('ffe060'),
+         stats=(55, 85, 55, 85), evo=['pyrowisp']),
+    dict(key='pyrowisp', name='Pyrowisp', type='fire', plan='floater', size=3, stage=3,
+         f=dict(ghost=True, sparkles=True, fierce=True, fangs=True, crown=True), body=C('e06030'), accent=C('ff3008'),
+         accent2=C('ffe860'), stats=(70, 115, 65, 105), evo=[]),
+    dict(key='drizzlet', name='Drizzlet', type='water', plan='bird', size=0, stage=1,
+         f=dict(crest=True), body=C('70b8f0'), belly=C('e8f6ff'), accent=C('2a70c0'), accent2=C('ffd060'),
+         stats=(45, 50, 45, 65), evo=['rainwing']),
+    dict(key='rainwing', name='Rainwing', type='water', plan='bird', size=1, stage=2,
+         f=dict(crest=True), body=C('4a98e0'), belly=C('e0f2ff'), accent=C('1e58b0'), accent2=C('ffc040'),
+         stats=(60, 70, 60, 85), evo=['monsoar']),
+    dict(key='monsoar', name='Monsoar', type='water', plan='bird', size=3, stage=3,
+         f=dict(crest=True, fierce=True), body=C('2f78c8'), belly=C('d8eeff'), accent=C('a0e0ff'), accent2=C('ffb030'),
+         stats=(80, 95, 75, 110), evo=[]),
+    dict(key='rivetpup', name='Rivetpup', type='metal', plan='quad', size=0, stage=1,
+         f=dict(ears='pointy', tail=True, visor=False), body=C('a0a8b8'), belly=C('d8dce8'), accent=C('e0a030'),
+         stats=(50, 55, 65, 50), evo=['bolthound']),
+    dict(key='bolthound', name='Bolthound', type='metal', plan='quad', size=1, stage=2,
+         f=dict(ears='pointy', tail=True, spikes=True), body=C('8890a4'), belly=C('c8ccdc'), accent=C('f0b030'),
+         stats=(65, 75, 85, 65), evo=['titanhound']),
+    dict(key='titanhound', name='Titanhound', type='metal', plan='quad', size=3, stage=3,
+         f=dict(ears='pointy', tail=True, spikes=True, fierce=True, fangs=True, horn=True), body=C('6e7890'),
+         belly=C('b8c0d4'), accent=C('ffc030'), stats=(85, 100, 115, 75), evo=[]),
+]
+
+# the new third stages hang off the old second stages
+for _r in ROSTER:
+    _r['evo'] = list(_r['evo'])
+for _a, _b in (('joltbeetle', 'voltitan'), ('oculord', 'omniscle'), ('kickaroo', 'champaroo'),
+               ('nightfang', 'eclipsor'), ('glimmerpuff', 'seraphluff'), ('gustwing', 'tempestalon')):
+    next(r for r in ROSTER if r['key'] == _a)['evo'] = [_b]
+
 KEYS = [r['key'] for r in ROSTER]
 for r in ROSTER:
     for e in r['evo']:
         assert e in KEYS, e
 
 
-# T-Mon Dex entries: a short lore blurb per species (wrapped on screen, keep to ~110 characters).
+# Puzdex entries: a short lore blurb per species (wrapped on screen, keep to ~110 characters).
 LORE = {
     'sproutle': 'Naps in sunny meadows with its sprout held high. The sprout droops when it is hungry.',
-    'bloomback': 'The bud on its back opens at dawn. Its sweet scent calms even angry wild T-Mons.',
+    'bloomback': 'The bud on its back opens at dawn. Its sweet scent calms even angry wild Puzmons.',
     'thornoak': 'A walking grove. Old travellers rest in its shade, and birds nest in its branches.',
     'cactorn': 'Stores a whole season of rain in its body. Its flower blooms only after a battle won.',
     'embit': 'The flame on its tail shows its mood. It flickers blue when Embit is feeling shy.',
@@ -186,7 +255,7 @@ LORE = {
     'mindlet': 'Floats quietly and reads the thoughts of those nearby. It giggles at silly ones.',
     'oculord': 'Its great eye sees a few seconds into the future. It is never caught off guard.',
     'wispy': 'Drifts through old ruins like a lantern. It leads lost travellers home.',
-    'phantorb': 'Can pass through walls. It hums a strange tune only psychic T-Mons can hear.',
+    'phantorb': 'Can pass through walls. It hums a strange tune only psychic Puzmons can hear.',
     'pebbit': 'Trains by headbutting boulders. Most of the time the boulder loses.',
     'boulderon': 'Its fists are solid stone. It can punch a tunnel straight through a hill.',
     'jabbit': 'Shadowboxes from sunrise to sunset. It never backs down from a challenge.',
@@ -208,3 +277,24 @@ LORE = {
     'gustwing': 'Rides the jet stream for days without landing. Its wingbeats stir up gales.',
     'lumpo': 'Eats, sleeps and eats again. It is so heavy that it rarely needs to move.',
 }
+
+LORE.update({
+    'voltitan': 'Its horn draws lightning from clear skies. It sleeps through storms, recharging.',
+    'omniscle': 'Sees every path the future might take. It chooses the kindest one, most days.',
+    'champaroo': 'Undefeated in a thousand bouts. It wears its golden belt with quiet pride.',
+    'eclipsor': 'When it howls, the moon seems to dim. Even shadows step aside for it.',
+    'seraphluff': 'Drifts above the clouds on silken wings. Its song can mend a broken heart.',
+    'tempestalon': 'Its wingbeats whip up storms. It circles the world once every season.',
+    'vinelet': 'Coils around sunny branches to nap. Its sprout turns to follow the sun.',
+    'creepvine': 'Its thorny coils climb old walls. Flowers bloom wherever it has rested.',
+    'verdanaga': 'Ancient forests grow along its trail. Its roots reach deep underground.',
+    'wickit': 'A tiny flame that hides in candles. It flickers when it is happy.',
+    'lanternix': 'Guides travellers through dark woods, but tricks the rude ones in circles.',
+    'pyrowisp': 'Its crown of fire never goes out. Old tales say it burns without fuel.',
+    'drizzlet': 'Splashes in puddles all day. Its feathers shed water like a duck.',
+    'rainwing': 'Flies ahead of rain clouds. Farmers cheer when it passes overhead.',
+    'monsoar': 'Its wingspan blots out the sun. Each flap brings a fresh downpour.',
+    'rivetpup': 'Chews on loose screws like treats. Its tail clanks when it wags.',
+    'bolthound': 'Its steel spines bristle at strangers. It guards scrapyards loyally.',
+    'titanhound': 'Its armour can stop a cannonball. It never leaves its master\'s side.',
+})

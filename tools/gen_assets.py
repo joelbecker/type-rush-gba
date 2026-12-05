@@ -1005,6 +1005,27 @@ def gen_headers(tile_count):
             'true' if sp.get('starter') else 'false'))
         lines.append('          "%s" },' % LORE[sp['key']].replace('"', '\\"'))
     lines.append('    };')
+    # Puzdex order: by type, each evolution line together (stage 1 first)
+    order = []
+    for t in TYPES:
+        for sp in ROSTER:
+            if sp['type'] == t and sp['stage'] == 1 and sp['key'] not in order:
+                stack = [sp['key']]
+                while stack:
+                    k = stack.pop(0)
+                    if k not in order:
+                        order.append(k)
+                    stack = [e for e in ROSTER[kidx[k]]['evo']] + stack
+    for sp in ROSTER:
+        if sp['key'] not in order:
+            order.append(sp['key'])
+    assert len(order) == len(ROSTER)
+    lines.append('')
+    lines.append('    // species ids in Puzdex order')
+    lines.append('    constexpr int dex_order[] = {')
+    for i in range(0, len(order), 12):
+        lines.append('        ' + ' '.join('%d,' % kidx[k] for k in order[i:i + 12]))
+    lines.append('    };')
     lines += ['', '}', '', '#endif', '']
     with open(os.path.join(INC, 'gen_roster.h'), 'w') as f:
         f.write('\n'.join(lines))

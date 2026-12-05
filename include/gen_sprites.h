@@ -45,6 +45,24 @@
 #include "bn_sprite_items_cr_chirpin.h"
 #include "bn_sprite_items_cr_gustwing.h"
 #include "bn_sprite_items_cr_lumpo.h"
+#include "bn_sprite_items_cr_voltitan.h"
+#include "bn_sprite_items_cr_omniscle.h"
+#include "bn_sprite_items_cr_champaroo.h"
+#include "bn_sprite_items_cr_eclipsor.h"
+#include "bn_sprite_items_cr_seraphluff.h"
+#include "bn_sprite_items_cr_tempestalon.h"
+#include "bn_sprite_items_cr_vinelet.h"
+#include "bn_sprite_items_cr_creepvine.h"
+#include "bn_sprite_items_cr_verdanaga.h"
+#include "bn_sprite_items_cr_wickit.h"
+#include "bn_sprite_items_cr_lanternix.h"
+#include "bn_sprite_items_cr_pyrowisp.h"
+#include "bn_sprite_items_cr_drizzlet.h"
+#include "bn_sprite_items_cr_rainwing.h"
+#include "bn_sprite_items_cr_monsoar.h"
+#include "bn_sprite_items_cr_rivetpup.h"
+#include "bn_sprite_items_cr_bolthound.h"
+#include "bn_sprite_items_cr_titanhound.h"
 #include "bn_sprite_items_blk_grass.h"
 #include "bn_sprite_items_orb_grass.h"
 #include "bn_sprite_items_emb_grass.h"
@@ -134,6 +152,24 @@ namespace gen
         &bn::sprite_items::cr_chirpin,
         &bn::sprite_items::cr_gustwing,
         &bn::sprite_items::cr_lumpo,
+        &bn::sprite_items::cr_voltitan,
+        &bn::sprite_items::cr_omniscle,
+        &bn::sprite_items::cr_champaroo,
+        &bn::sprite_items::cr_eclipsor,
+        &bn::sprite_items::cr_seraphluff,
+        &bn::sprite_items::cr_tempestalon,
+        &bn::sprite_items::cr_vinelet,
+        &bn::sprite_items::cr_creepvine,
+        &bn::sprite_items::cr_verdanaga,
+        &bn::sprite_items::cr_wickit,
+        &bn::sprite_items::cr_lanternix,
+        &bn::sprite_items::cr_pyrowisp,
+        &bn::sprite_items::cr_drizzlet,
+        &bn::sprite_items::cr_rainwing,
+        &bn::sprite_items::cr_monsoar,
+        &bn::sprite_items::cr_rivetpup,
+        &bn::sprite_items::cr_bolthound,
+        &bn::sprite_items::cr_titanhound,
     };
 
     constexpr const bn::sprite_item* block_sprites[] = {
