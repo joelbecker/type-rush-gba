@@ -149,6 +149,22 @@ void run_state::generate_map()
         return k == node_kind::battle || k == node_kind::elite || k == node_kind::boss;
     };
 
+    // Evolution nodes only appear once a party member is sure to meet the evolution level
+    // setting there. arrive[f][l] is the lead's level when reaching a node by the path with the
+    // fewest level-ups (the starter / strongest member gains every level), so an evolve node
+    // is usable whichever way the player came.
+    int evo_need = S(set_evo_level_2) < S(set_evo_level_3) ? S(set_evo_level_2) : S(set_evo_level_3);
+    int start_level = 5;   // a new starter
+    for(int i = 0; i < party_count; ++i)
+    {
+        if(party[i].level > start_level) start_level = party[i].level;
+    }
+    int arrive[map_floors][map_lanes] = {};
+    auto level_gain = [](node_kind k) {
+        return k == node_kind::battle ? S(set_levels_per_win) :
+               k == node_kind::elite ? S(set_levels_per_win) + 1 : 0;
+    };
+
     for(int f = 0; f < boss_floor; ++f)
     {
         for(int l = 0; l < map_lanes; ++l)
@@ -160,6 +176,22 @@ void run_state::generate_map()
             }
 
             n.enemy_type = int8_t(rand_range(ptype::count));
+
+            arrive[f][l] = start_level;
+            if(f > 0)
+            {
+                int lowest = -1;
+                for(int pl = 0; pl < map_lanes; ++pl)
+                {
+                    const map_node& p = map[f - 1][pl];
+                    if(p.kind != node_kind::none && (p.links & (1 << l)))
+                    {
+                        int out = arrive[f - 1][pl] + level_gain(p.kind);
+                        if(lowest < 0 || out < lowest) lowest = out;
+                    }
+                }
+                if(lowest >= 0) arrive[f][l] = lowest;
+            }
 
             if(f == 0)
             {
@@ -207,6 +239,7 @@ void run_state::generate_map()
                 w[int(node_kind::elite)] = f + 1 >= S(set_map_elite_from) && ! parent_elite ? S(set_map_elite) : 0;
                 w[int(node_kind::catch_)] = rewards_ok && ! parent_kind[int(node_kind::catch_)] ? S(set_map_catch) : 0;
                 w[int(node_kind::evolve)] = rewards_ok && f >= 2 && ! parent_kind[int(node_kind::evolve)] &&
+                        arrive[f][l] >= evo_need &&
                         ! (parent_elite && S(set_elite_bonus_evolve)) ? S(set_map_evolve) : 0;
                 w[int(node_kind::heal)] = rewards_ok && f >= 3 && ! parent_kind[int(node_kind::heal)] ?
                         S(set_map_rest) : 0;

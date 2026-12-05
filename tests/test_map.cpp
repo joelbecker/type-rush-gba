@@ -76,6 +76,42 @@ int main()
                         }
             }
     }
+    // with an evolution level set, evolve nodes appear only where the lead is sure to meet it
+    g_settings.values[set_levels_per_win] = 2;
+    g_settings.values[set_evo_level_2] = 14;
+    g_settings.values[set_evo_level_3] = 24;
+    int early_evolves = 0, evolves = 0;
+    for(unsigned seed = 1; seed <= 2000; ++seed)
+    {
+        g_run.reset(seed * 7919u);
+        // the lowest lead level on arrival, over every path (start: level 5)
+        int low[map_floors][map_lanes];
+        for(int f = 0; f < map_floors; ++f)
+            for(int l = 0; l < map_lanes; ++l)
+            {
+                low[f][l] = f == 0 ? 5 : 1000;
+                if(f > 0)
+                    for(int pl = 0; pl < map_lanes; ++pl)
+                    {
+                        const map_node& p = g_run.map[f - 1][pl];
+                        if(p.kind != node_kind::none && (p.links & (1 << l)))
+                        {
+                            int gain = p.kind == node_kind::battle ? 2 : p.kind == node_kind::elite ? 3 : 0;
+                            if(low[f - 1][pl] + gain < low[f][l]) low[f][l] = low[f - 1][pl] + gain;
+                        }
+                    }
+                if(g_run.map[f][l].kind == node_kind::evolve)
+                {
+                    ++evolves;
+                    if(low[f][l] < 14) ++early_evolves;
+                }
+            }
+    }
+    printf("evolve nodes with min Lv 14: %d, reachable below Lv 14: %d\n", evolves, early_evolves);
+    g_settings.values[set_levels_per_win] = 0;
+    g_settings.values[set_evo_level_2] = 0;
+    g_settings.values[set_evo_level_3] = 0;
+
     const char* names[7] = { "none", "battle", "elite", "catch", "evolve", "rest", "boss" };
     int total = 0;
     for(int k = 1; k < 7; ++k) total += counts[k];
