@@ -70,8 +70,11 @@ enum setting_id : int
     set_power_late,
     set_pace_step,
     set_pace_late,
+    set_convert_limit,     // B power uses per battle (convert_unlimited = no limit)
     setting_count
 };
+
+constexpr int convert_unlimited = 10;
 
 struct setting_def
 {

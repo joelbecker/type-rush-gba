@@ -681,7 +681,7 @@ private:
         score.append(bn::to_string<12>(g_run.score));
         _score.set(4, 12, score);
         _controls.set(120, 150, _view_only ? "^v look   L/R scroll   B back" :
-                                             "A go  START party  SEL types  L/R look",
+                                             "A go  START menu  SEL party  L/R look",
                       ui::align::center);
 
         for(int i = 0; i < g_run.party_count; ++i)
@@ -763,7 +763,7 @@ private:
 
 }
 
-void map_scene_select(int& out_floor, int& out_lane)
+bool map_scene_select(int& out_floor, int& out_lane)
 {
     int lane_hint = -1;
 
@@ -796,18 +796,21 @@ void map_scene_select(int& out_floor, int& out_lane)
         {
             out_floor = chosen_floor;
             out_lane = chosen_lane;
-            return;
+            return true;
         }
 
         lane_hint = chosen_lane;
 
         if(action == 2)
         {
-            party_scene();
+            if(map_menu_scene())
+            {
+                return false;   // gave up
+            }
         }
         else
         {
-            type_chart_scene();
+            party_scene();   // SELECT: a shortcut to the party
         }
     }
 }

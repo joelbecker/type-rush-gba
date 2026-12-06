@@ -57,7 +57,8 @@ void settings_load()
         if(v >= setting_defs[i].min && v <= setting_defs[i].max)
         {
             g_settings.values[i] = v;
-            customised = customised || (v != setting_defs[i].def && i != set_type_preview && i != set_manual_raise);
+            customised = customised || (v != setting_defs[i].def && i != set_type_preview && i != set_manual_raise &&
+                                         i != set_convert_limit);
         }
     }
 
@@ -79,36 +80,53 @@ void settings_save()
 
 namespace
 {
-    constexpr int max_rows = setting_count + 1;
-
-    // pseudo rows (not settings): open the category tuning page / go back from it
+    // pseudo rows (not settings): open a sub-page / go back from it
     constexpr int row_open_tuning = setting_count;
-    constexpr int row_back = setting_count + 1;
+    constexpr int row_open_general = setting_count + 1;
+    constexpr int row_back = setting_count + 2;
+
+    constexpr int max_rows = setting_count + 2;
+
+    enum page_id { page_main, page_tuning, page_general };
 
     bool is_setting(int id) { return id < setting_count; }
 
+    // preferences, kept on the general page in both modes
+    bool is_general(int id) { return id == set_type_preview || id == set_manual_raise || id == set_convert_limit; }
+
     const char* row_name(int id)
     {
-        return id == row_open_tuning ? "Category settings" : id == row_back ? "Back" : setting_defs[id].name;
+        return id == row_open_tuning ? "Category settings" : id == row_open_general ? "General settings" :
+               id == row_back ? "Back" : setting_defs[id].name;
     }
 
     const char* row_help(int id)
     {
         return id == row_open_tuning ? "How the levels spread over a run (A)" :
+               id == row_open_general ? "Type preview, raise speed, B power (A)" :
                id == row_back ? "Back to the main settings (A or B)" : setting_defs[id].help;
     }
 
-    // rows of the settings screen for the current mode; tuning: the category tuning page
-    int build_rows(int* rows, bool tuning)
+    // rows of a settings page (the main page depends on the mode)
+    int build_rows(int* rows, int page)
     {
         int n = 0;
 
-        if(tuning)
+        if(page == page_tuning)
         {
             rows[n++] = set_power_step;
             rows[n++] = set_power_late;
             rows[n++] = set_pace_step;
             rows[n++] = set_pace_late;
+            rows[n++] = row_back;
+            return n;
+        }
+
+        if(page == page_general)
+        {
+            rows[n++] = set_type_preview;
+            rows[n++] = set_manual_raise;
+            rows[n++] = set_convert_limit;
             rows[n++] = row_back;
             return n;
         }
@@ -119,18 +137,20 @@ namespace
         {
             for(int i = 0; i < set_difficulty_mode; ++i)
             {
-                rows[n++] = i;
+                if(! is_general(i))
+                {
+                    rows[n++] = i;
+                }
             }
         }
         else
         {
             rows[n++] = set_power_level;
             rows[n++] = set_pace_level;
-            rows[n++] = set_type_preview;
-            rows[n++] = set_manual_raise;
             rows[n++] = row_open_tuning;
         }
 
+        rows[n++] = row_open_general;
         return n;
     }
 
@@ -138,7 +158,13 @@ namespace
     {
         if(! is_setting(id))
         {
-            out = id == row_open_tuning ? ">" : "<";
+            out = id == row_back ? "<" : ">";
+            return;
+        }
+
+        if(id == set_convert_limit && value >= convert_unlimited)
+        {
+            out = "No limit";
             return;
         }
 
@@ -199,8 +225,9 @@ void settings_scene()
     bn::optional<bn::sprite_ptr> marker;
 
     int rows[max_rows];
-    bool tuning = false;   // on the category tuning page
-    int row_count = build_rows(rows, tuning);
+    int page = page_main;
+    int opened_from = -1;   // the row that opened the sub-page (the cursor goes back to it)
+    int row_count = build_rows(rows, page);
 
     auto clear_slots = [&]() {
         for(int s = 0; s < visible_rows; ++s)
@@ -215,7 +242,7 @@ void settings_scene()
     clear_slots();
 
     auto set_footer = [&]() {
-        footer.set(120, 150, tuning ? "</>: adjust  SEL: defaults  B: back" : "</>: adjust  SEL: defaults  START: go",
+        footer.set(120, 150, page != page_main ? "</>: adjust  SEL: defaults  B: back" : "</>: adjust  SEL: defaults  START: go",
                    ui::align::center);
     };
     set_footer();
@@ -265,17 +292,18 @@ void settings_scene()
             dirty = true;
         }
 
-        if(bn::keypad::a_pressed() && rows[index] == row_open_tuning)
+        if(bn::keypad::a_pressed() && (rows[index] == row_open_tuning || rows[index] == row_open_general))
         {
-            tuning = true;
+            opened_from = rows[index];
+            page = rows[index] == row_open_tuning ? page_tuning : page_general;
             page_index = 0;
         }
-        else if(tuning && (bn::keypad::b_pressed() || (bn::keypad::a_pressed() && rows[index] == row_back)))
+        else if(page != page_main && (bn::keypad::b_pressed() || (bn::keypad::a_pressed() && rows[index] == row_back)))
         {
-            tuning = false;
+            page = page_main;
             page_index = -2;   // back on the row that opened the page
         }
-        else if(bn::keypad::start_pressed() || (bn::keypad::a_pressed() && ! tuning))
+        else if(bn::keypad::start_pressed() || (bn::keypad::a_pressed() && page == page_main))
         {
             settings_apply();
             settings_save();
@@ -286,13 +314,13 @@ void settings_scene()
         if(rebuilt || page_index != -1)
         {
             // the mode or the page changed: a different list of rows
-            row_count = build_rows(rows, tuning);
+            row_count = build_rows(rows, page);
             index = 0;
             if(page_index == -2)
             {
                 for(int r = 0; r < row_count; ++r)
                 {
-                    if(rows[r] == row_open_tuning) index = r;
+                    if(rows[r] == opened_from) index = r;
                 }
             }
             scroll = 0;

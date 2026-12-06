@@ -821,7 +821,101 @@ void type_chart_scene()
     }
 }
 
-void end_scene(bool victory)
+bool map_menu_scene()
+{
+    enum { item_resume, item_party, item_dex, item_types, item_give_up, item_count };
+    const char* const names[item_count] = { "Resume", "Party", "Puzdex", "Types", "Give up" };
+    int selected = 0;
+
+    while(true)
+    {
+        int chosen = -1;
+
+        {
+            bn::regular_bg_ptr bg = menu_bg();
+            ui::text_line title;
+            ui::text_line info;
+            ui::text_line footer;
+            ui::text_line items[item_count];
+            bn::optional<bn::sprite_ptr> cursor;
+            bool confirm = false;
+            constexpr int top = 46;
+            constexpr int row_h = 14;
+
+            title.set(120, 12, "MENU", ui::align::center, true);
+            bn::string<48> s = "Act ";
+            s.append(bn::to_string<4>(g_run.act + 1));
+            s.append("   Score ");
+            s.append(bn::to_string<12>(g_run.score));
+            info.set(120, 30, s, ui::align::center);
+            footer.set(120, 150, "A: choose   B/START: back", ui::align::center);
+
+            auto draw = [&]() {
+                for(int i = 0; i < item_count; ++i)
+                {
+                    const char* text = i == item_give_up && confirm && selected == i ? "Give up? A: sure" : names[i];
+                    items[i].set(92, top + i * row_h, text);
+                }
+                cursor = ui::icon(ui::icon_arrow_r, 76, top + selected * row_h - 4);
+            };
+
+            draw();
+            ui::wait_frames(1);
+
+            while(chosen < 0)
+            {
+                if(bn::keypad::b_pressed() || bn::keypad::start_pressed())
+                {
+                    chosen = item_resume;
+                }
+                else if(bn::keypad::up_pressed() || bn::keypad::down_pressed())
+                {
+                    selected = (selected + (bn::keypad::up_pressed() ? item_count - 1 : 1)) % item_count;
+                    confirm = false;
+                    draw();
+                }
+                else if(bn::keypad::a_pressed())
+                {
+                    if(selected != item_give_up || confirm)
+                    {
+                        chosen = selected;
+                    }
+                    else
+                    {
+                        confirm = true;   // giving up asks twice
+                        draw();
+                    }
+                }
+
+                bn::core::update();
+            }
+        }
+
+        // the menu is gone before the next screen opens
+        bn::core::update();
+
+        switch(chosen)
+        {
+        case item_party:
+            party_scene();
+            break;
+        case item_dex:
+            dex_scene();
+            break;
+        case item_types:
+            type_chart_scene();
+            break;
+        case item_give_up:
+            return true;
+        default:
+            return false;
+        }
+
+        ui::wait_frames(1);
+    }
+}
+
+void end_scene(bool victory, bool gave_up)
 {
     bn::regular_bg_ptr bg = menu_bg();
     ui::text_line a;
@@ -833,7 +927,7 @@ void end_scene(bool victory)
 
     int rank = records_add_run(victory);
 
-    a.set(120, 12, victory ? "CHAMPION!" : "RUN OVER", ui::align::center, true);
+    a.set(120, 12, victory ? "CHAMPION!" : gave_up ? "GAVE UP" : "RUN OVER", ui::align::center, true);
     bn::string<48> s = "Battles won: ";
     s.append(bn::to_string<4>(g_run.battles_won));
     s.append("   Act ");

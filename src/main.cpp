@@ -73,13 +73,10 @@ void after_boss()
                                                            : "A new road, tougher trainers.");
 }
 
-// Plays one run. Returns true when the player chose "Restart run" from the pause menu.
-bool play_run(uint32_t seed, bool restarted)
+// Plays one run, from the settings to the results.
+void play_run(uint32_t seed)
 {
-    if(! restarted)
-    {
-        settings_scene();
-    }
+    settings_scene();
 
     g_run.reset(seed);
     starter_scene();
@@ -88,7 +85,12 @@ bool play_run(uint32_t seed, bool restarted)
     {
         int f = 0;
         int l = 0;
-        map_scene_select(f, l);
+        if(! map_scene_select(f, l))
+        {
+            end_scene(false, true);   // gave up from the map menu
+            return;
+        }
+
         g_run.floor = f;
         g_run.lane = l;
         map_node& node = g_run.map[f][l];
@@ -104,16 +106,16 @@ bool play_run(uint32_t seed, bool restarted)
             {
                 battle_result result = battle_scene(node, f);
 
-                if(result == battle_result::restart)
+                if(result == battle_result::give_up)
                 {
-                    records_add_run(false);   // an abandoned run still counts what it beat
-                    return true;
+                    end_scene(false, true);   // an abandoned run still counts what it beat
+                    return;
                 }
 
                 if(result == battle_result::lost)
                 {
                     end_scene(false);
-                    return false;
+                    return;
                 }
             }
 
@@ -123,7 +125,7 @@ bool play_run(uint32_t seed, bool restarted)
                 {
                     ++g_run.battles_won;
                     end_scene(true);
-                    return false;
+                    return;
                 }
 
                 after_boss();
@@ -197,22 +199,11 @@ int main()
             continue;
         }
 
-        show_menu = false;
+        BN_LOG("run start: seed ", seed);
+        play_run(seed);
+
+        // back to the title menu, on NEW RUN (settings can be changed from there)
+        show_menu = true;
         menu_index = 0;
-        bool restarted = false;
-
-        // "Restart run" goes straight to a new set of starters, with the same settings
-        while(true)
-        {
-            BN_LOG("run start: seed ", seed);
-            restarted = play_run(seed, restarted);
-
-            if(! restarted)
-            {
-                break;
-            }
-
-            seed = seed * 1664525u + 1013904223u;
-        }
     }
 }

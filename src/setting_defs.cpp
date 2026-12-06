@@ -57,4 +57,5 @@ const setting_def setting_defs[setting_count] = {
     { "Power late share %",       50,  0, 100, 10, "0: all at once, 100: all as growth" },
     { "Pace step %",              20,  5,  60,  5, "Change per Pace level" },
     { "Pace late share %",        50,  0, 100, 10, "0: all at once, 100: all as growth" },
+    { "Conversion limit",         1,   0,  10,  1, "B power uses per battle" },
 };

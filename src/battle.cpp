@@ -204,6 +204,9 @@ private:
     int _lr_dir = 0;          // the shoulder button being held (-1 L, +1 R, 0 none)
     int _lr_frames = 0;       // how long it has been held
     int _convert_charge = 0;  // B power
+    int _converts_left = 0;   // B power uses left this battle (-1: no limit)
+    int _shown_converts = -2;
+    ui::text_line _converts_text;
     ui::creature_sprite _player_sprite;
     ui::bar _player_hp_bar;
     ui::bar _charge_bar;
@@ -259,6 +262,7 @@ private:
     void _update_weights();
     void _refresh_player();
     void _refresh_party();
+    void _refresh_converts();
     void _render_board();
     void _render_swaps();
     void _show_toast(const bn::string_view& text);
@@ -451,6 +455,8 @@ void battle::_setup()
     _player_hp_bar.create(132, 146, 8);
     _charge_bar.create(113, 118, 6);
     _charge_bar.set_visible(false);
+    _converts_left = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
+    _refresh_converts();
 
     _refresh_player();
     _refresh_party();
@@ -465,6 +471,27 @@ void battle::_refresh_player()
     name.append(bn::to_string<4>(active().level));
     _player_name.set(132, 134, name);
     _shown_player_hp = -1;
+}
+
+// B power uses left, in the player panel right of the HP bar (nothing shown without a limit)
+void battle::_refresh_converts()
+{
+    if(_converts_left == _shown_converts)
+    {
+        return;
+    }
+
+    _shown_converts = _converts_left;
+
+    if(_converts_left < 0)
+    {
+        _converts_text.clear();
+        return;
+    }
+
+    bn::string<8> t = "B x";
+    t.append(bn::to_string<4>(_converts_left));
+    _converts_text.set(236, 144, t, ui::align::right);
 }
 
 void battle::_refresh_party()
@@ -1552,7 +1579,12 @@ bool battle::_update_switch()
 // Takes set_convert_time % of the switch time. Returns true while charging.
 bool battle::_update_convert(bool switching)
 {
-    if(switching || ! bn::keypad::b_held())
+    if(bn::keypad::b_pressed() && ! switching && _converts_left == 0)
+    {
+        _show_toast("No B power left!");
+    }
+
+    if(switching || ! bn::keypad::b_held() || _converts_left == 0)
     {
         if(_convert_charge)
         {
@@ -1594,6 +1626,11 @@ bool battle::_update_convert(bool switching)
 
             _convert_charge = 0;
             _charge_bar.set_visible(false);
+            if(_converts_left > 0)
+            {
+                --_converts_left;
+                _refresh_converts();
+            }
             _show_toast("Converted!");
             return false;
         }
@@ -1726,13 +1763,13 @@ battle_result battle::run()
     _hint.clear();
 
     bool paused = false;
-    int pause_choice = 0;      // 0 resume, 1 restart run
+    int pause_choice = 0;      // 0 resume, 1 give up
     bool confirm = false;
 
     auto draw_pause = [&]() {
         _hint.set(56, 118, "PAUSE", ui::align::center, true);
         _hint2.set(56, 134, pause_choice == 0 ? "> Resume <" : "Resume", ui::align::center);
-        _hint3.set(56, 146, pause_choice == 1 ? (confirm ? "> A: sure? <" : "> Restart run <") : "Restart run",
+        _hint3.set(56, 146, pause_choice == 1 ? (confirm ? "> A: sure? <" : "> Give up <") : "Give up",
                    ui::align::center);
     };
 
@@ -1761,7 +1798,7 @@ battle_result battle::run()
                 }
                 else
                 {
-                    return battle_result::restart;
+                    return battle_result::give_up;
                 }
             }
             else if(bn::keypad::start_pressed())

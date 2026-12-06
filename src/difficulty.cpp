@@ -74,7 +74,7 @@ namespace
 
     bool is_preference(int id)
     {
-        return id == set_type_preview || id == set_manual_raise || id == set_difficulty_mode ||
+        return id == set_type_preview || id == set_manual_raise || id == set_difficulty_mode || id == set_convert_limit ||
                (id >= set_power_level && id <= set_pace_late);
     }
 

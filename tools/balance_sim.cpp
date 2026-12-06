@@ -28,6 +28,7 @@
 //   --stage N        every species of stage >= N instead of the final forms
 //   --type-only      one creature per type, all with the same stats (the type chart alone)
 //   --convert 0|1|2  B power: never / when idle (default) / also during clears
+//   --convert-limit N  B power uses per battle (default: the setting's default; 10 = no limit)
 //   --react/--travel the bot's hand speed (frames per decision / per cursor cell)
 //   --level N        override the level (default: the enemy level at the depth)
 //   --trace N        print the first battle's board every N frames
@@ -502,6 +503,7 @@ struct battle_sim
         int convert_need = (need * S(set_convert_time)) / 100;
         if(convert_need < 1) convert_need = 1;
 
+        int converts_left = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
         int gauge = 0;
         int drop_timer[8];
         int drop_w[8], drop_h[8];
@@ -536,6 +538,7 @@ struct battle_sim
                     {
                         board.debug_set_cursor(m.x, m.y);
                         converted += board.convert_cursor(p.si().type);
+                        if(converts_left > 0) --converts_left;
                         charging = false;
                         charge = 0;
                         wait = cfg.react;
@@ -585,7 +588,7 @@ struct battle_sim
                     }
                     else
                     {
-                        if(! charging && cfg.convert && ! danger)
+                        if(! charging && cfg.convert && converts_left != 0 && ! danger)
                         {
                             charging = true;
                             charge = 0;
@@ -597,7 +600,7 @@ struct battle_sim
                 }
             }
 
-            if(cfg.convert >= 2 && ! charging && ! pending && clearing(board) && ! danger)
+            if(cfg.convert >= 2 && converts_left != 0 && ! charging && ! pending && clearing(board) && ! danger)
             {
                 charging = true;
                 charge = 0;
@@ -756,6 +759,7 @@ int main(int argc, char** argv)
         else if(a == "--trace") { trace = val(); threads = 1; }
         else if(a == "--stage") stage_min = val();
         else if(a == "--chart" || a == "--stats") ++i;      // handled below
+        else if(a == "--convert-limit") ++i;                 // handled below
         else if(a == "--def-grace") g_def_grace = 1;
         else if(a == "--def-garbage") g_def_garbage = 1;
         else if(a == "--def-period") g_def_period = 1;
@@ -765,6 +769,8 @@ int main(int argc, char** argv)
 
     int stored[setting_count];
     for(int i = 0; i < setting_count; ++i) stored[i] = setting_defs[i].def;
+    for(int i = 1; i + 1 < argc; ++i)
+        if(! strcmp(argv[i], "--convert-limit")) stored[set_convert_limit] = atoi(argv[i + 1]);
     difficulty_apply(stored, g_effective);
 
     for(int s = 0; s < gen::species_count; ++s) g_sp[s] = gen::species[s];
