@@ -61,6 +61,29 @@ enum carousel_result
     carousel_map = -3,
 };
 
+// "stage 2 of 3" (or "single stage") for a species' place in its evolution line
+void append_stage(bn::string<48>& out, int species)
+{
+    const species_info& si = species_of(species);
+    int last = species;
+    for(int guard = 0; guard < 4 && species_of(last).evo[0] >= 0; ++guard)
+    {
+        last = species_of(last).evo[0];
+    }
+
+    int total = species_of(last).stage;
+    if(total <= 1)
+    {
+        out.append("single stage");
+        return;
+    }
+
+    out.append("stage ");
+    out.append(bn::to_string<4>(si.stage));
+    out.append(" of ");
+    out.append(bn::to_string<4>(total));
+}
+
 void blocked_text(bn::string<48>& out, const pick_option& o)
 {
     switch(o.blocked)
@@ -139,22 +162,21 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
             name_line.set(120, 86, name, ui::align::center, true);
 
             bn::string<48> info = type_names[si.type];
-            info.append(" type");
-            if(si.evo[0] >= 0)
-            {
-                info.append("  - can evolve");
-            }
+            info.append(" type - ");
+            append_stage(info, o.species);
             if(o.from_species >= 0)
             {
                 info = species_of(o.from_species).name;
-                info.append(" evolves!");
+                info.append(" evolves! ");
+                append_stage(info, o.species);
             }
             if(blocked)
             {
                 blocked_text(info, o);
             }
             info_line.set(128, 104, info, ui::align::center);
-            type_icon = ui::block_icon(si.type, 36, 100);
+            // the type block sits just left of the (centred) line
+            type_icon = ui::block_icon(si.type, 128 - ui::small_text().width(info) / 2 - 20, 100);
 
             bn::string<64> stats;
             append_stats(stats, o.species, o.level);
