@@ -710,7 +710,8 @@ struct battle_sim
 
             // powers that want a moment rather than an idle board start charging as soon as it comes
             if(cfg.convert && eng.b_enabled() && ! charging && ! pending && switch_charge < 0 && power != ab::power_convert &&
-               power != ab::power_graft && power != ab::power_scorch && want_b(power, danger, height, false))
+               power != ab::power_graft && power != ab::power_scorch && power != ab::power_roar &&
+               want_b(power, danger, height, false))
             {
                 charging = true;
                 charge = 0;
