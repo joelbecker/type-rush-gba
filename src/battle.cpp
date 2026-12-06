@@ -1678,6 +1678,16 @@ void battle::_level_up_active()
     int old_max = member_max_hp(m);
     ++m.level;
     m.hp += member_max_hp(m) - old_max;
+
+    ab::fighter f;
+    f.species = m.species;
+    f.type = species_of(m.species).type;
+    f.level = m.level;
+    f.atk = member_atk(m);
+    f.def = member_def(m);
+    f.max_hp = member_max_hp(m);
+    f.hp = &m.hp;
+    _ab.set_member(_active, f);
     _refresh_player();
     _player_sprite.flash(20);
 }

@@ -20,7 +20,7 @@
 // to convert blocks when it has nothing better to do (see bot_cfg::convert).
 //
 // Build:  g++ -std=c++20 -O2 -pthread -I include tools/balance_sim.cpp src/board.cpp
-//         src/run_state.cpp src/difficulty.cpp src/setting_defs.cpp -o balance_sim
+//         src/run_state.cpp src/difficulty.cpp src/setting_defs.cpp src/abilities.cpp -o balance_sim
 // Run:    ./balance_sim [options] > results.csv
 //   --depth N        difficulty depth (floor + 10 per act; default 16, ~26 = late game)
 //   --seeds N        battles per pairing (outcomes are lumpy: use 10+, 40 for --type-only)
@@ -39,6 +39,12 @@
 //   --def-period     enemy attack interval scales with your DEF vs enemy ATK (centred)
 //   --def-grace      overflow grace scales with your DEF vs enemy ATK
 //   --chip PCT       every enemy attack also deals PCT% of its garbage's overflow damage
+// Abilities (src/abilities.cpp, the same engine as the game):
+//   --traits 0|1     line traits (default 0)       --impact PCT   trait impact % (default 100)
+//   --bmode 0|1|2    B power off / convert (default) / typed
+//   --party 1|2      a second copy of the creature on the bench (it switches in when the first
+//                    is hurt or faints)               --rotate SECS  also switch every SECS when safe
+//   --foes N         the trainer brings N copies of the enemy, one after another (default 1)
 // Report: python3 tools/balance_report.py results.csv [--matrix] [--compare other.csv]
 
 #include <stdio.h>
@@ -50,6 +56,7 @@
 #include <vector>
 #include <string>
 
+#include "abilities.h"
 #include "board.h"
 #include "difficulty.h"
 #include "run_state.h"
@@ -92,33 +99,9 @@ struct fighter
     const species_info& si() const { return g_sp[species]; }
     int atk() const { return stat_value(si().atk, level); }
     int def() const { return stat_value(si().def, level); }
-    int max_hp() const { return (2 * si().hp * level) / 100 + level + 10; }
+    int max_hp() const { return ((2 * si().hp * level) / 100 + level + 10) * 3; }   // member_max_hp
+    int foe_hp() const { return (2 * si().hp * level) / 100 + level + 10; }           // stat_max_hp(.., 1)
 };
-
-// battle::_attack_damage (hundredths dropped at the end, as in the game)
-int attack_damage(const pz::board_event& e, const fighter& p, const fighter& en)
-{
-    int atk = p.atk();
-    int def = en.def();
-    int lf = level_factor(p.level);
-    int total = 0;
-
-    for(int t = 0; t < ptype::count; ++t)
-    {
-        int n = e.counts[t];
-        if(n == 0) continue;
-        int eff = g_eff[t][en.si().type];
-        int d = (lf * 20 * n * atk * 100) / (def * 50);
-        d = (d * eff) / 100;
-        if(t == p.si().type) d = (d * 3) / 2;
-        total += d;
-    }
-
-    if(e.total >= 4) total = (total * (100 + (e.total - 3) * 15)) / 100;
-    if(e.chain > 1) total = (total * (100 + (e.chain - 1) * 50)) / 100;
-    total = (total / 100) * S(set_player_damage) / 100;
-    return total < 1 ? 1 : total;
-}
 
 // battle::_topout_damage
 int topout_damage(const pz::board_event& e, const fighter& p, const fighter& en)
@@ -153,6 +136,9 @@ struct bot_cfg
     int react = 10;        // frames to read the board and decide
     int travel = 4;        // frames per cell of cursor travel
     int convert = 1;       // 0: never use B; 1: when there is no useful swap; 2: also during clears
+    int party = 1;         // 2: a second copy of the creature on the bench (switching traits)
+    int rotate = 0;        // with a party of 2: switch out every N seconds when safe (0: only when hurt)
+    int foes = 1;          // the trainer's creatures (copies of the enemy), one after another
     int sim_frames = 160;  // look-ahead cap per candidate
 };
 
@@ -218,8 +204,19 @@ int garbage_cells(const pz::board& b)
 
 struct battle_sim
 {
-    fighter p;
+    fighter p;             // the creature out (a copy of party[active])
     fighter en;
+    fighter party[2];
+    int php[2] = { 0, 0 };
+    int active = 0;
+    int party_count = 1;
+    ab::options ab_opt;
+    ab::engine eng;
+    bool revive_used = false;
+    int gauge = 0;
+    int period = 600;
+    int switches = 0;
+    int b_used = 0;
     int depth;
     node_kind kind;
     bot_cfg cfg;
@@ -448,17 +445,91 @@ struct battle_sim
         return best;
     }
 
-    void run(uint32_t seed)
+    void set_weights()
     {
-        r.s = seed * 2654435761u + 12345u;
-        if(! r.s) r.s = 1;
-
-        // battle::_setup / _update_weights
+        // battle::_update_weights
         int at = p.si().type;
         for(int t = 0; t < ptype::count; ++t)
             board.weights[t] = g_eff[t][at] > 100 ? S(set_weak_weight) : 10;
         board.weights[at] = S(set_active_weight);
         board.active_type = at;
+    }
+
+    ab::fighter ab_fighter(const fighter& f, int* hp_ptr, bool foe) const
+    {
+        ab::fighter a;
+        a.species = f.species;
+        a.type = f.si().type;
+        a.level = f.level;
+        a.atk = f.atk();
+        a.def = f.def();
+        a.max_hp = foe ? f.foe_hp() : f.max_hp();
+        a.hp = hp_ptr;
+        return a;
+    }
+
+    int switch_need() const
+    {
+        int need = 150 - p.si().spd;
+        if(need < 30) need = 30;
+        need = (need * S(set_switch_time)) / 100;
+        return eng.switch_need(need < 1 ? 1 : need);
+    }
+
+    void do_switch(int to)
+    {
+        active = to;
+        p = party[to];
+        set_weights();
+        eng.switch_in(to);
+        ++switches;
+    }
+
+    // B power: should the bot start charging now? (typed powers have their own moments)
+    bool want_b(int power, bool danger, int height, bool idle_board) const
+    {
+        switch(power)
+        {
+        case ab::power_bulwark:  return height >= pz::board::vis - 4;
+        case ab::power_counter:  return gauge * 2 > period;
+        case ab::power_foresight: return gauge * 10 > period * 7 || height >= pz::board::vis - 3;
+        case ab::power_charm:    return gauge * 10 > period * 7 || php[active] * 2 < p.max_hp();
+        case ab::power_tide:     return garbage_cells(board) >= 6 && ! danger;
+        case ab::power_shadow_steal: return garbage_cells(board) >= 6 && ! danger;
+        case ab::power_overcharge: return clearing(board) && board.chain_count() > 1;
+        case ab::power_roar:
+        {
+            int n = 0;
+            for(int y = pz::board::hid; y < pz::board::rows; ++y)
+                for(int x = 0; x < pz::board::cols; ++x)
+                {
+                    const pz::cell& c = board.at(x, y);
+                    if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::idle && c.type == p.si().type) ++n;
+                }
+            return n >= 7 || (danger && n >= 4);
+        }
+        case ab::power_mimic:
+        {
+            int copied = ab::power_of_type(en.si().type);
+            return want_b(copied == ab::power_mimic ? ab::power_graft : copied, danger, height, idle_board);
+        }
+        default:   // graft, scorch, convert: when there is nothing better to do
+            return idle_board && ! danger;
+        }
+    }
+
+    void run(uint32_t seed)
+    {
+        r.s = seed * 2654435761u + 12345u;
+        if(! r.s) r.s = 1;
+
+        p = party[0];
+        party_count = cfg.party;
+        for(int i = 0; i < party_count; ++i) php[i] = party[i].max_hp();
+        active = 0;
+
+        // battle::_setup
+        set_weights();
         board.max_distinct = g_run.max_distinct(depth);
         board.rise_rate = S(set_rise_base) + (S(set_rise_per_floor) > 0 ? depth / S(set_rise_per_floor) : 0);
         if(board.rise_rate > S(set_rise_max)) board.rise_rate = S(set_rise_max);
@@ -478,33 +549,38 @@ struct battle_sim
         board.garbage_type = en.si().type;
         board.init(r.next(), S(set_start_blocks));
 
-        // battle::_load_enemy
-        int hp_tenths = kind == node_kind::boss ? 28 : kind == node_kind::elite ? 30 : 40;
-        enemy_hp = (en.max_hp() * hp_tenths * S(set_enemy_hp)) / 1000;
-        if(enemy_hp < 1) enemy_hp = 1;
-        int period = (60 * (11 - en.si().spd / 20) * S(set_attack_delay)) / 100 - depth * S(set_attack_per_floor);
-        if(kind == node_kind::elite) period = (period * 4) / 5;
-        else if(kind == node_kind::boss) period = (period * 7) / 10;
-        if(period < S(set_attack_min) * 60) period = S(set_attack_min) * 60;
+        ab_opt.seed = r.next();
+        ab_opt.elite_or_boss = kind != node_kind::battle;
+        ab::fighter members[2];
+        for(int i = 0; i < party_count; ++i) members[i] = ab_fighter(party[i], &php[i], false);
+        eng.begin(ab_opt, &board, members, party_count, 0);
 
-        hp = p.max_hp();
+        // battle::_load_enemy (each foe is a fresh copy of the enemy creature)
+        int hp_tenths = kind == node_kind::boss ? 28 : kind == node_kind::elite ? 30 : 40;
+        int foe_max = (en.foe_hp() * hp_tenths * S(set_enemy_hp)) / 1000;
+        if(foe_max < 1) foe_max = 1;
+        int foe_index = 0;
+        enemy_hp = foe_max;
+        int base_period = (60 * (11 - en.si().spd / 20) * S(set_attack_delay)) / 100 - depth * S(set_attack_per_floor);
+        if(kind == node_kind::elite) base_period = (base_period * 4) / 5;
+        else if(kind == node_kind::boss) base_period = (base_period * 7) / 10;
+        if(base_period < S(set_attack_min) * 60) base_period = S(set_attack_min) * 60;
         if(g_def_period)
         {
             int ratio = (100 * p.def() * g_avg_atk) / (en.atk() * g_avg_def);
             if(ratio < 75) ratio = 75;
             if(ratio > 150) ratio = 150;
-            period = (period * ratio) / 100;
+            base_period = (base_period * ratio) / 100;
         }
+        auto load_foe = [&]() {
+            gauge = 0;
+            ab::fighter foe = ab_fighter(en, &enemy_hp, true);
+            foe.max_hp = foe_max;
+            period = eng.set_enemy(foe, &gauge, base_period);
+        };
+        load_foe();
 
-        // battle::_switch_need, _update_convert
-        int need = 150 - p.si().spd;
-        if(need < 30) need = 30;
-        need = (need * S(set_switch_time)) / 100;
-        int convert_need = (need * S(set_convert_time)) / 100;
-        if(convert_need < 1) convert_need = 1;
-
-        int converts_left = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
-        int gauge = 0;
+        int convert_pct = S(set_convert_time);
         int drop_timer[8];
         int drop_w[8], drop_h[8];
         int drops = 0;
@@ -517,28 +593,58 @@ struct battle_sim
         bool charging = false;
         int charge = 0;
         bool raising = false;
+        int switch_charge = -1;   // >= 0: holding L/R
+        int since_switch = 0;
 
         const int max_frames = 60 * 60 * 6;
 
         for(frames = 0; frames < max_frames; ++frames)
         {
             pz::board_input in;
+            ++since_switch;
 
             // ---- bot
             int height = board.stack_height();
             bool danger = height >= pz::board::vis - 2 || board.blocked();
+            int power = eng.b_power();
+
+            // switching (party of 2): when hurt, or on a rotation when safe
+            int other = 1 - active;
+            if(switch_charge < 0 && party_count == 2 && php[other] > 0 && ! charging && ! pending)
+            {
+                bool hurt = php[active] * 10 < p.max_hp() * 3 && php[other] > php[active];
+                bool rotate = cfg.rotate && since_switch >= cfg.rotate * 60 && ! danger && ! clearing(board) &&
+                              php[other] * 10 >= party[other].max_hp() * 4;
+                if(hurt || rotate) switch_charge = 0;
+            }
+            if(switch_charge >= 0)
+            {
+                in.locked = true;
+                if(++switch_charge >= 10 + switch_need())
+                {
+                    switch_charge = -1;
+                    since_switch = 0;
+                    do_switch(other);
+                    wait = cfg.react;
+                }
+            }
 
             if(charging)
             {
-                if(charge < convert_need) ++charge;
-                if(charge >= convert_need)
+                if(charge < (switch_need() * convert_pct) / 100) ++charge;
+                if(charge >= (switch_need() * convert_pct) / 100)
                 {
-                    move m = best_convert();
-                    if(m.value >= 0)
+                    bool fire = true;
+                    if(power == ab::power_convert)
                     {
-                        board.debug_set_cursor(m.x, m.y);
-                        converted += board.convert_cursor(p.si().type);
-                        if(converts_left > 0) --converts_left;
+                        move m = best_convert();
+                        fire = m.value >= 0;
+                        if(fire) board.debug_set_cursor(m.x, m.y);
+                    }
+                    if(fire && eng.fire_b())
+                    {
+                        ++b_used;
+                        if(power == ab::power_convert) converted += 2;
                         charging = false;
                         charge = 0;
                         wait = cfg.react;
@@ -546,7 +652,7 @@ struct battle_sim
                 }
             }
 
-            if(--wait <= 0)
+            if(switch_charge < 0 && --wait <= 0)
             {
                 if(pending)
                 {
@@ -575,7 +681,8 @@ struct battle_sim
                     if(trace) fprintf(stderr, "  [f%d best %d at %d,%d]\n", frames, m.value, m.x, m.y);
                     // a charging bot only lets go for something worth it, or to defend
                     int bar = charging ? 250 : 1;
-                    if(m.value >= bar || (charging && danger && m.value > 0))
+                    bool defensive = power == ab::power_bulwark || power == ab::power_foresight || power == ab::power_roar;
+                    if(m.value >= bar || (charging && danger && m.value > 0 && ! defensive))
                     {
                         charging = false;
                         charge = 0;
@@ -588,7 +695,7 @@ struct battle_sim
                     }
                     else
                     {
-                        if(! charging && cfg.convert && converts_left != 0 && ! danger)
+                        if(! charging && cfg.convert && eng.b_enabled() && want_b(power, danger, height, true))
                         {
                             charging = true;
                             charge = 0;
@@ -600,14 +707,22 @@ struct battle_sim
                 }
             }
 
-            if(cfg.convert >= 2 && converts_left != 0 && ! charging && ! pending && clearing(board) && ! danger)
+            // powers that want a moment rather than an idle board start charging as soon as it comes
+            if(cfg.convert && eng.b_enabled() && ! charging && ! pending && switch_charge < 0 && power != ab::power_convert &&
+               power != ab::power_graft && power != ab::power_scorch && want_b(power, danger, height, false))
             {
                 charging = true;
                 charge = 0;
             }
 
-            in.raise = raising && height < pz::board::vis - 3;
-            in.locked = charging;
+            if(cfg.convert >= 2 && eng.b_enabled() && ! charging && ! pending && switch_charge < 0 && clearing(board) && ! danger)
+            {
+                charging = true;
+                charge = 0;
+            }
+
+            in.raise = raising && height < pz::board::vis - 3 && switch_charge < 0;
+            in.locked = in.locked || charging;
             if(pending) in.swap = false;
 
             // ---- battle::run: ramp, enemy, board
@@ -618,7 +733,7 @@ struct battle_sim
                 if(board.rise_rate > S(set_rise_max)) board.rise_rate = S(set_rise_max);
             }
 
-            if(++gauge >= period)
+            if(! eng.gauge_frozen() && ++gauge >= period)
             {
                 gauge = 0;
                 int extra = depth / S(set_garbage_width_floors);
@@ -641,21 +756,23 @@ struct battle_sim
                     if(w < 2) w = 2;
                 }
                 if(w > 6) w = 6;
-                if(g_chip)
+                if(eng.on_enemy_attack(w, h))
                 {
-                    // what-if: the attack itself hurts a little (as an overflow of its garbage would, scaled)
-                    pz::board_event e = {};
-                    e.garbage = w * h;
-                    hp -= (topout_damage(e, p, en) * g_chip) / 100;
+                    if(g_chip)
+                    {
+                        pz::board_event e = {};
+                        e.garbage = w * h;
+                        php[active] -= (topout_damage(e, p, en) * g_chip) / 100;
+                    }
+                    if(drops < 8)
+                    {
+                        drop_timer[drops] = 30;   // the attack's flight
+                        drop_w[drops] = w;
+                        drop_h[drops] = h;
+                        ++drops;
+                    }
+                    ++garbage_drops;
                 }
-                if(drops < 8)
-                {
-                    drop_timer[drops] = 30;   // the attack's flight
-                    drop_w[drops] = w;
-                    drop_h[drops] = h;
-                    ++drops;
-                }
-                ++garbage_drops;
             }
 
             for(int i = 0; i < drops; )
@@ -681,7 +798,8 @@ struct battle_sim
                 const pz::board_event& e = board.event(i);
                 if(e.kind == pz::event_kind::match)
                 {
-                    int d = attack_damage(e, p, en);
+                    if(enemy_hp <= 0) continue;
+                    int d = eng.attack_damage(e);
                     enemy_hp -= d;
                     dealt += d;
                     int push = 0;
@@ -689,11 +807,20 @@ struct battle_sim
                     if(e.chain > 1) push += e.chain * 50;
                     gauge -= push;
                     if(gauge < 0) gauge = 0;
+                    eng.on_match(e);
+                }
+                else if(e.kind == pz::event_kind::chain_end)
+                {
+                    eng.on_chain_end(e.chain);
+                }
+                else if(e.kind == pz::event_kind::garbage_break)
+                {
+                    eng.on_garbage_break();
                 }
                 else if(e.kind == pz::event_kind::topout)
                 {
-                    int d = topout_damage(e, p, en);
-                    hp -= d;
+                    int d = eng.overflow_damage(e);
+                    php[active] -= d;
                     ++topouts;
                     topout_blocks += e.total - e.garbage;
                     topout_garbage += e.garbage;
@@ -701,10 +828,19 @@ struct battle_sim
                 }
             }
 
+            eng.update();
+            int bonus = eng.take_bonus_damage();
+            if(bonus > 0 && enemy_hp > 0)
+            {
+                enemy_hp -= bonus;
+                dealt += bonus;
+            }
+            while(eng.pop_toast()) {}
+
             if(trace && frames % trace == 0)
             {
-                fprintf(stderr, "f%d hp %d ehp %d h %d raise %d charge %d/%d pend %d gauge %d/%d rise %d off %d blk %d dng %d\n",
-                        frames, hp, enemy_hp, height, int(in.raise), charging ? charge : -1, convert_need, int(pending),
+                fprintf(stderr, "f%d hp %d ehp %d h %d raise %d charge %d pend %d gauge %d/%d rise %d off %d blk %d dng %d\n",
+                        frames, php[active], enemy_hp, height, int(in.raise), charging ? charge : -1, int(pending),
                         gauge, period, board.rise_rate, board.rise_offset(), int(board.blocked()), board.danger_timer());
                 for(int y = pz::board::hid - 2; y < pz::board::rows; ++y)
                 {
@@ -720,10 +856,49 @@ struct battle_sim
                 }
             }
 
-            if(enemy_hp <= 0 || hp <= 0) break;
+            if(enemy_hp <= 0)
+            {
+                if(eng.on_enemy_ko() && p.level < 60)
+                {
+                    // Flurry's one-hit knockout
+                    int old_max = p.max_hp();
+                    ++party[active].level;
+                    p = party[active];
+                    php[active] += p.max_hp() - old_max;
+                    eng.set_member(active, ab_fighter(p, &php[active], false));
+                }
+                if(++foe_index >= cfg.foes) break;
+                enemy_hp = foe_max;
+                drops = 0;
+                charging = false;
+                charge = 0;
+                load_foe();
+            }
+
+            if(php[active] <= 0 && ! eng.try_revive(active, revive_used))
+            {
+                php[active] = 0;
+                if(party_count == 2 && php[1 - active] > 0)
+                {
+                    switch_charge = -1;
+                    charging = false;
+                    charge = 0;
+                    pending = false;
+                    do_switch(1 - active);
+                    since_switch = 0;
+                }
+                else
+                {
+                    break;
+                }
+            }
         }
 
-        if(hp < 0) hp = 0;
+        // results over the whole party and every foe
+        hp = 0;
+        for(int i = 0; i < party_count; ++i) hp += php[i] > 0 ? php[i] : 0;
+        if(enemy_hp < 0) enemy_hp = 0;
+        enemy_hp += (cfg.foes - 1 - (foe_index < cfg.foes ? foe_index : cfg.foes - 1)) * foe_max;
     }
 };
 
@@ -740,6 +915,9 @@ int main(int argc, char** argv)
     node_kind kind = node_kind::battle;
     bot_cfg cfg;
     bool type_only = false;
+    int traits = 0;           // line traits (the game's default is on; the simulator's is off)
+    int impact = 100;
+    int bmode = ab::b_convert;
     int trace = 0;            // print every N frames of the first battle (stderr)   // every species gets the same stats: isolates the type chart
 
     for(int i = 1; i < argc; ++i)
@@ -764,6 +942,12 @@ int main(int argc, char** argv)
         else if(a == "--def-garbage") g_def_garbage = 1;
         else if(a == "--def-period") g_def_period = 1;
         else if(a == "--chip") g_chip = val();
+        else if(a == "--traits") traits = val();
+        else if(a == "--impact") impact = val();
+        else if(a == "--bmode") bmode = val();
+        else if(a == "--party") cfg.party = val() >= 2 ? 2 : 1;
+        else if(a == "--rotate") cfg.rotate = val();
+        else if(a == "--foes") { cfg.foes = val(); if(cfg.foes < 1) cfg.foes = 1; }
         else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 1; }
     }
 
@@ -848,7 +1032,7 @@ int main(int argc, char** argv)
             for(int s = 0; s < seeds; ++s)
                 jobs.push_back({ a, b, s });
 
-    struct row { int frames, hp, max_hp, topouts, converted, dealt, enemy_hp, drops, tb, tg, thp; };
+    struct row { int frames, hp, max_hp, topouts, converted, dealt, enemy_hp, drops, tb, tg, thp, b_used, switches; };
     std::vector<row> rows(jobs.size());
     std::atomic<int> next(0);
 
@@ -858,15 +1042,26 @@ int main(int argc, char** argv)
             int j = next++;
             if(j >= int(jobs.size())) break;
             battle_sim* sim = new battle_sim();
-            sim->p = { jobs[j].a, level };
+            sim->party[0] = { jobs[j].a, level };
+            sim->party[1] = { jobs[j].a, level };
+            sim->ab_opt.b_mode = bmode;
+            sim->ab_opt.b_limit = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
+            sim->ab_opt.traits = traits != 0;
+            sim->ab_opt.impact = impact;
+            sim->ab_opt.player_damage = S(set_player_damage);
+            sim->ab_opt.overflow_damage = S(set_overflow_damage);
+            sim->ab_opt.chart = g_eff;
             sim->en = { jobs[j].b, level };
             sim->depth = depth;
             sim->kind = kind;
             sim->cfg = cfg;
             sim->trace = j == 0 ? trace : 0;
             sim->run(uint32_t(jobs[j].seed * 7919 + jobs[j].a * 104729 + jobs[j].b * 131));
-            rows[j] = { sim->frames, sim->hp, sim->p.max_hp(), sim->topouts, sim->converted, sim->dealt,
-                        sim->enemy_hp, sim->garbage_drops, sim->topout_blocks, sim->topout_garbage, sim->topout_hp };
+            int max_hp = 0;
+            for(int k = 0; k < sim->party_count; ++k) max_hp += sim->party[k].max_hp();
+            rows[j] = { sim->frames, sim->hp, max_hp, sim->topouts, sim->converted, sim->dealt,
+                        sim->enemy_hp, sim->garbage_drops, sim->topout_blocks, sim->topout_garbage, sim->topout_hp,
+                        sim->b_used, sim->switches };
             delete sim;
             if(j % 200 == 0) fprintf(stderr, "%d / %d\r", j, int(jobs.size()));
         }
@@ -877,13 +1072,14 @@ int main(int argc, char** argv)
     for(std::thread& t : pool) t.join();
     fprintf(stderr, "\n");
 
-    printf("player,enemy,ptype,etype,seed,level,frames,hp_left,max_hp,topouts,converted,dealt,enemy_hp_left,garbage_drops,overflow_blocks,overflow_garbage,overflow_damage\n");
+    printf("player,enemy,ptype,etype,seed,level,frames,hp_left,max_hp,topouts,converted,dealt,enemy_hp_left,garbage_drops,overflow_blocks,overflow_garbage,overflow_damage,b_used,switches\n");
     for(size_t j = 0; j < jobs.size(); ++j)
     {
         const row& r = rows[j];
-        printf("%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", gen::species[jobs[j].a].name, gen::species[jobs[j].b].name,
+        printf("%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", gen::species[jobs[j].a].name, gen::species[jobs[j].b].name,
                type_names[gen::species[jobs[j].a].type], type_names[gen::species[jobs[j].b].type], jobs[j].seed, level,
-               r.frames, r.hp, r.max_hp, r.topouts, r.converted, r.dealt, r.enemy_hp, r.drops, r.tb, r.tg, r.thp);
+               r.frames, r.hp, r.max_hp, r.topouts, r.converted, r.dealt, r.enemy_hp, r.drops, r.tb, r.tg, r.thp,
+               r.b_used, r.switches);
     }
 
     return 0;

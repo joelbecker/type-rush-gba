@@ -61,6 +61,7 @@ struct options
     int overflow_damage = 100;  // "Overflow damage %"
     bool elite_or_boss = false;
     uint32_t seed = 1;
+    const int (*chart)[ptype::count] = nullptr;   // type chart override (the balance simulator)
 };
 
 int tier_of(int species);                 // 1, 2 or 3 (final forms are 3)
@@ -84,6 +85,9 @@ public:
 
     // A new enemy creature is out (the first one too). Returns its attack interval, adjusted.
     int set_enemy(const fighter& enemy, int* gauge, int period);
+
+    // A member's numbers changed mid-battle (a level gained).
+    void set_member(int index, const fighter& f);
 
     // The player switched (not the first send-out).
     void switch_in(int index);
@@ -175,6 +179,7 @@ private:
     bool _has(int trait_id) const { return _trait(_active) == trait_id; }
     int _eff(int value, int i) const;   // value scaled by tier and impact
     int _rand(int n);
+    int _chart(int a, int d) const { return _o.chart ? _o.chart[a][d] : type_effectiveness[a][d]; }
     void _toast(const char* text);
     void _heal(int i, int tenths_of_percent);
     void _apply_active();

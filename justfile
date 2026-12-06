@@ -71,7 +71,7 @@ test:
 # see tools/balance_sim.cpp). Results land in logs/balance.csv.
 balance *args:
     mkdir -p logs
-    /Library/Developer/CommandLineTools/usr/bin/clang++ -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk -std=c++20 -O2 -pthread -I include tools/balance_sim.cpp src/board.cpp src/run_state.cpp src/difficulty.cpp src/setting_defs.cpp -o logs/balance_sim
+    /Library/Developer/CommandLineTools/usr/bin/clang++ -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk -std=c++20 -O2 -pthread -I include tools/balance_sim.cpp src/board.cpp src/run_state.cpp src/difficulty.cpp src/setting_defs.cpp src/abilities.cpp -o logs/balance_sim
     ./logs/balance_sim --depth 26 --seeds 10 {{args}} > logs/balance.csv
     python3 tools/balance_report.py logs/balance.csv
 

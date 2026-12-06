@@ -243,6 +243,14 @@ int engine::set_enemy(const fighter& enemy, int* gauge, int period)
     return period;
 }
 
+void engine::set_member(int index, const fighter& f)
+{
+    if(index >= 0 && index < _count)
+    {
+        _party[index] = f;
+    }
+}
+
 void engine::switch_in(int index)
 {
     _active = index;
@@ -301,7 +309,7 @@ int engine::_raw_damage(const pz::board_event& e, int atk_pct) const
             continue;
         }
 
-        int eff = type_effectiveness[t][_enemy.type];
+        int eff = _chart(t, _enemy.type);
         if(eff < 100 && mischief)
         {
             eff += ((100 - eff) * mischief) / 100;
@@ -470,7 +478,7 @@ void engine::on_match(const pz::board_event& e)
     {
         for(int t = 0; t < ptype::count; ++t)
         {
-            if(e.counts[t] && type_effectiveness[t][p.type] > 100)
+            if(e.counts[t] && _chart(t, p.type) > 100)
             {
                 int cap = _eff(50, _active);
                 if(st.atk_pct < cap)
@@ -573,13 +581,13 @@ int engine::overflow_preview(const pz::board_event& e) const
         }
 
         int d = (lf * 25 * n * atk * 100) / (def * 50);
-        total += (d * type_effectiveness[t][p.type]) / 100;
+        total += (d * _chart(t, p.type)) / 100;
     }
 
     if(e.garbage)
     {
         int d = (lf * 25 * e.garbage * atk * 100) / (def * 50);
-        d = (d * type_effectiveness[_enemy.type][p.type]) / 100;
+        d = (d * _chart(_enemy.type, p.type)) / 100;
         total += (d * 3) / 2;
     }
 
@@ -782,7 +790,7 @@ bool engine::_fire(int power_id, int own)
                 {
                     const pz::cell& c = _board->at(x, y);
                     if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::idle && c.type != own &&
-                       type_effectiveness[c.type][_enemy.type] <= limit)
+                       _chart(c.type, _enemy.type) <= limit)
                     {
                         done += _board->convert_cell(x, y, own) ? 1 : 0;
                     }
