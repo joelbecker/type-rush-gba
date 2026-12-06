@@ -231,6 +231,9 @@ struct battle_sim
     int hp = 0;
     int enemy_hp = 0;
     int topouts = 0;
+    int topout_blocks = 0;   // cells an overflow cleared: blocks / garbage
+    int topout_garbage = 0;
+    int topout_hp = 0;       // overflow damage taken (can exceed the HP left)
     int converted = 0;
     int dealt = 0;
     int garbage_drops = 0;
@@ -686,8 +689,12 @@ struct battle_sim
                 }
                 else if(e.kind == pz::event_kind::topout)
                 {
-                    hp -= topout_damage(e, p, en);
+                    int d = topout_damage(e, p, en);
+                    hp -= d;
                     ++topouts;
+                    topout_blocks += e.total - e.garbage;
+                    topout_garbage += e.garbage;
+                    topout_hp += d;
                 }
             }
 
@@ -835,7 +842,7 @@ int main(int argc, char** argv)
             for(int s = 0; s < seeds; ++s)
                 jobs.push_back({ a, b, s });
 
-    struct row { int frames, hp, max_hp, topouts, converted, dealt, enemy_hp, drops; };
+    struct row { int frames, hp, max_hp, topouts, converted, dealt, enemy_hp, drops, tb, tg, thp; };
     std::vector<row> rows(jobs.size());
     std::atomic<int> next(0);
 
@@ -853,7 +860,7 @@ int main(int argc, char** argv)
             sim->trace = j == 0 ? trace : 0;
             sim->run(uint32_t(jobs[j].seed * 7919 + jobs[j].a * 104729 + jobs[j].b * 131));
             rows[j] = { sim->frames, sim->hp, sim->p.max_hp(), sim->topouts, sim->converted, sim->dealt,
-                        sim->enemy_hp, sim->garbage_drops };
+                        sim->enemy_hp, sim->garbage_drops, sim->topout_blocks, sim->topout_garbage, sim->topout_hp };
             delete sim;
             if(j % 200 == 0) fprintf(stderr, "%d / %d\r", j, int(jobs.size()));
         }
@@ -864,13 +871,13 @@ int main(int argc, char** argv)
     for(std::thread& t : pool) t.join();
     fprintf(stderr, "\n");
 
-    printf("player,enemy,ptype,etype,seed,level,frames,hp_left,max_hp,topouts,converted,dealt,enemy_hp_left,garbage_drops\n");
+    printf("player,enemy,ptype,etype,seed,level,frames,hp_left,max_hp,topouts,converted,dealt,enemy_hp_left,garbage_drops,overflow_blocks,overflow_garbage,overflow_damage\n");
     for(size_t j = 0; j < jobs.size(); ++j)
     {
         const row& r = rows[j];
-        printf("%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", gen::species[jobs[j].a].name, gen::species[jobs[j].b].name,
+        printf("%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", gen::species[jobs[j].a].name, gen::species[jobs[j].b].name,
                type_names[gen::species[jobs[j].a].type], type_names[gen::species[jobs[j].b].type], jobs[j].seed, level,
-               r.frames, r.hp, r.max_hp, r.topouts, r.converted, r.dealt, r.enemy_hp, r.drops);
+               r.frames, r.hp, r.max_hp, r.topouts, r.converted, r.dealt, r.enemy_hp, r.drops, r.tb, r.tg, r.thp);
     }
 
     return 0;
