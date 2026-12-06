@@ -3,6 +3,7 @@
 #include "bn_log.h"
 #include "bn_log_level.h"
 
+#include "abilities.h"
 #include "dex.h"
 #include "records.h"
 #include "scenes.h"
@@ -24,7 +25,11 @@ void after_battle(node_kind kind)
         member& m = g_run.party[i];
         if(m.hp > 0)
         {
-            m.hp += (member_max_hp(m) * S(set_heal_after_win)) / 100;
+            ab::options o;
+            o.traits = S(set_traits) != 0;
+            o.impact = S(set_trait_impact);
+            int heal = S(set_heal_after_win) + ab::win_heal_bonus(m.species, o);   // Victory Bloom
+            m.hp += (member_max_hp(m) * heal) / 100;
             if(m.hp > member_max_hp(m)) m.hp = member_max_hp(m);
         }
     }

@@ -71,6 +71,9 @@ enum setting_id : int
     set_pace_step,
     set_pace_late,
     set_convert_limit,     // B power uses per battle (convert_unlimited = no limit)
+    set_b_power_mode,      // 0 off, 1 convert (aimed, the original), 2 typed (one power per type)
+    set_traits,            // line traits on / off
+    set_trait_impact,      // % strength of every trait
     setting_count
 };
 

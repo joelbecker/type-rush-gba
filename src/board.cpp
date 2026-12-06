@@ -128,6 +128,103 @@ int board::convert_cursor(int type)
     return changed;
 }
 
+bool board::convert_cell(int x, int y, int type)
+{
+    cell& c = _cells[y][x];
+    if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type != type)
+    {
+        c.type = uint8_t(type);
+        return true;
+    }
+
+    return false;
+}
+
+void board::add_stop(int frames)
+{
+    if(frames > _stop)
+    {
+        _stop = frames > 600 ? 600 : frames;
+    }
+}
+
+int board::break_all_garbage()
+{
+    int n = 0;
+
+    for(int i = 0; i < max_pieces; ++i)
+    {
+        if(_pieces[i].active && _pieces[i].state == gb_state::idle)
+        {
+            _trigger_garbage(i);
+            ++n;
+        }
+    }
+
+    return n;
+}
+
+int board::force_clear(int type)
+{
+    // the blocks clear like one match (no chain), with the usual pop timing and events
+    int n = 0;
+    int ex = 0;
+    int ey = rows;
+
+    for(int y = hid; y < rows; ++y)
+    {
+        for(int x = 0; x < cols; ++x)
+        {
+            const cell& c = _cells[y][x];
+            if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type == type)
+            {
+                ++n;
+                if(y < ey)
+                {
+                    ey = y;
+                    ex = x;
+                }
+            }
+        }
+    }
+
+    if(n == 0)
+    {
+        return 0;
+    }
+
+    board_event& e = _push_event(event_kind::match);
+    e.total = n;
+    e.chain = 1;
+    e.x = ex;
+    e.y = ey;
+    e.group = ++_group;
+    int end_at = flash_frames + face_frames + n * pop_frames;
+    int i = 0;
+
+    for(int y = hid; y < rows; ++y)
+    {
+        for(int x = 0; x < cols; ++x)
+        {
+            cell& c = _cells[y][x];
+            if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type == type)
+            {
+                ++e.counts[c.type];
+                c.state = cell_state::clear;
+                c.timer = 0;
+                c.pop_at = int16_t(flash_frames + face_frames + (i + 1) * pop_frames);
+                c.end_at = int16_t(end_at);
+                c.chain = false;
+                c.group = uint8_t(e.group);
+                ++i;
+            }
+        }
+    }
+
+    add_stop(60);
+    return n;
+}
+
 void board::debug_set(int x, int y, int type)
 {
     cell& c = _cells[y][x];
@@ -861,6 +958,17 @@ void board::_convert_garbage(int gid)
             }
         }
 
+        // abilities: some of the garbage breaks into the player's type
+        if(own_garbage_cells > 0)
+        {
+            t = active_type;
+            --own_garbage_cells;
+        }
+        else if(own_garbage_percent > 0 && rand_range(100) < own_garbage_percent)
+        {
+            t = active_type;
+        }
+
         if(! present[t])
         {
             present[t] = true;
@@ -883,6 +991,13 @@ void board::_convert_garbage(int gid)
     if(p.h <= 0)
     {
         p.active = false;
+    }
+    else if(extra_break_percent > 0 && ! _extra_breaking && rand_range(100) < extra_break_percent)
+    {
+        // abilities: a second row breaks at once
+        _extra_breaking = true;
+        _convert_garbage(gid);
+        _extra_breaking = false;
     }
 }
 

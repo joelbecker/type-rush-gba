@@ -23,6 +23,7 @@
 #include "bn_string.h"
 #include "bn_unique_ptr.h"
 
+#include "abilities.h"
 #include "board.h"
 #include "dex.h"
 #include "settings.h"
@@ -140,11 +141,6 @@ struct board_map
     }
 };
 
-int level_factor(int level)
-{
-    return (2 * level) / 5 + 2;
-}
-
 struct toast
 {
     ui::text_line line;
@@ -204,7 +200,8 @@ private:
     int _lr_dir = 0;          // the shoulder button being held (-1 L, +1 R, 0 none)
     int _lr_frames = 0;       // how long it has been held
     int _convert_charge = 0;  // B power
-    int _converts_left = 0;   // B power uses left this battle (-1: no limit)
+    ab::engine _ab;           // line traits and B powers
+    int _toast_wait = 0;      // frames before the next ability message
     int _shown_converts = -2;
     ui::text_line _converts_text;
     ui::creature_sprite _player_sprite;
@@ -263,6 +260,8 @@ private:
     void _refresh_player();
     void _refresh_party();
     void _refresh_converts();
+    void _update_abilities();
+    void _level_up_active();
     void _render_board();
     void _render_swaps();
     void _show_toast(const bn::string_view& text);
@@ -289,7 +288,6 @@ private:
     int _next_alive(int from, int dir = 1) const;
     void _do_switch(int to);
     int _attack_damage(const pz::board_event& e, int& best_eff);
-    int _topout_damage(const pz::board_event& e);
     void _frame_update(bool board_active, const pz::board_input& input);
 };
 
@@ -357,6 +355,16 @@ void battle::_load_enemy(int index)
         _enemy_period = S(set_attack_min) * 60;
     }
     _enemy_gauge = 0;
+
+    ab::fighter foe;
+    foe.species = _enemy_species;
+    foe.type = es.type;
+    foe.level = _enemy_level;
+    foe.atk = stat_value(es.atk, _enemy_level);
+    foe.def = stat_value(es.def, _enemy_level);
+    foe.max_hp = _enemy_max_hp;
+    foe.hp = &_enemy_hp;
+    _enemy_period = _ab.set_enemy(foe, &_enemy_gauge, _enemy_period);
     _board.garbage_type = es.type;
 
     // garbage emblems show the new creature's type
@@ -424,6 +432,33 @@ void battle::_setup()
     _board.garbage_colorless_weight = S(set_garbage_colorless_weight);
     _board.init(g_run.rand(), S(set_start_blocks));
 
+    // abilities (with traits off and the convert power, every number is as before)
+    {
+        ab::options o;
+        o.b_mode = S(set_b_power_mode);
+        o.b_limit = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
+        o.traits = S(set_traits) != 0;
+        o.impact = S(set_trait_impact);
+        o.player_damage = S(set_player_damage);
+        o.overflow_damage = S(set_overflow_damage);
+        o.elite_or_boss = _node.kind == node_kind::elite || _node.kind == node_kind::boss;
+        o.seed = g_run.rand();
+
+        ab::fighter party[max_party];
+        for(int i = 0; i < g_run.party_count; ++i)
+        {
+            member& m = g_run.party[i];
+            party[i].species = m.species;
+            party[i].type = species_of(m.species).type;
+            party[i].level = m.level;
+            party[i].atk = member_atk(m);
+            party[i].def = member_def(m);
+            party[i].max_hp = member_max_hp(m);
+            party[i].hp = &m.hp;
+        }
+        _ab.begin(o, &_board, party, g_run.party_count, _active);
+    }
+
     // graphics
     _backdrop = bn::regular_bg_items::backdrop.create_bg(8, 48);
     _backdrop->set_priority(3);
@@ -455,7 +490,6 @@ void battle::_setup()
     _player_hp_bar.create(132, 146, 8);
     _charge_bar.create(113, 118, 6);
     _charge_bar.set_visible(false);
-    _converts_left = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
     _refresh_converts();
 
     _refresh_player();
@@ -476,21 +510,22 @@ void battle::_refresh_player()
 // B power uses left, in the player panel right of the HP bar (nothing shown without a limit)
 void battle::_refresh_converts()
 {
-    if(_converts_left == _shown_converts)
+    int left = S(set_b_power_mode) == ab::b_off ? -1 : _ab.b_uses_left();
+    if(left == _shown_converts)
     {
         return;
     }
 
-    _shown_converts = _converts_left;
+    _shown_converts = left;
 
-    if(_converts_left < 0)
+    if(left < 0)
     {
         _converts_text.clear();
         return;
     }
 
     bn::string<8> t = "B x";
-    t.append(bn::to_string<4>(_converts_left));
+    t.append(bn::to_string<4>(left));
     _converts_text.set(236, 144, t, ui::align::right);
 }
 
@@ -721,7 +756,7 @@ void battle::_render_danger()
 
     if(_frame % 10 == 0 || _danger_shown < 0)
     {
-        int dmg = _topout_damage(ev);
+        int dmg = _ab.overflow_preview(ev);
         if(dmg != _danger_shown)
         {
             _danger_shown = dmg;
@@ -877,89 +912,19 @@ void battle::_update_toasts()
 
 int battle::_attack_damage(const pz::board_event& e, int& best_eff)
 {
-    const member& m = active();
-    const species_info& ps = species_of(m.species);
-    const species_info& es = species_of(_enemy_species);
-    int atk = member_atk(m);
-    int def = stat_value(es.def, _enemy_level);
-    int lf = level_factor(m.level);
-    int total = 0;     // hundredths
+    int enemy_type = species_of(_enemy_species).type;
     best_eff = 0;
 
     for(int t = 0; t < ptype::count; ++t)
     {
-        int n = e.counts[t];
-        if(n == 0)
-        {
-            continue;
-        }
-
-        int eff = type_effectiveness[t][es.type];
-        int d = (lf * 20 * n * atk * 100) / (def * 50);
-        d = (d * eff) / 100;
-
-        if(t == ps.type)
-        {
-            d = (d * 3) / 2;
-        }
-
-        if(eff > best_eff || best_eff == 0)
+        int eff = type_effectiveness[t][enemy_type];
+        if(e.counts[t] && (eff > best_eff || best_eff == 0))
         {
             best_eff = eff;
         }
-
-        total += d;
     }
 
-    if(e.total >= 4)
-    {
-        total = (total * (100 + (e.total - 3) * 15)) / 100;
-    }
-
-    if(e.chain > 1)
-    {
-        total = (total * (100 + (e.chain - 1) * 50)) / 100;
-    }
-
-    total = (total / 100) * S(set_player_damage) / 100;
-    return total < 1 ? 1 : total;
-}
-
-int battle::_topout_damage(const pz::board_event& e)
-{
-    const member& m = active();
-    const species_info& ps = species_of(m.species);
-    const species_info& es = species_of(_enemy_species);
-    int atk = stat_value(es.atk, _enemy_level);
-    int def = member_def(m);
-    int lf = level_factor(_enemy_level);
-    int total = 0;
-
-    for(int t = 0; t < ptype::count; ++t)
-    {
-        int n = e.counts[t];
-        if(n == 0)
-        {
-            continue;
-        }
-
-        int d = (lf * 25 * n * atk * 100) / (def * 50);
-        total += (d * type_effectiveness[t][ps.type]) / 100;
-    }
-
-    if(e.garbage)
-    {
-        int d = (lf * 25 * e.garbage * atk * 100) / (def * 50);
-        d = (d * type_effectiveness[es.type][ps.type]) / 100;
-        total += (d * 3) / 2;
-    }
-
-    total = (total / 100) * S(set_overflow_damage) / 100;
-    if(S(set_overflow_damage) == 0)
-    {
-        return 0;
-    }
-    return total < 1 ? 1 : total;
+    return _ab.attack_damage(e);   // the match formula, with the traits on top
 }
 
 void battle::_handle_events()
@@ -996,8 +961,17 @@ void battle::_handle_events()
             if(e.chain > 1) push += e.chain * 50;
             _enemy_gauge -= push;
             if(_enemy_gauge < 0) _enemy_gauge = 0;
+            _ab.on_match(e);
             break;
         }
+
+        case pz::event_kind::chain_end:
+            _ab.on_chain_end(e.chain);
+            break;
+
+        case pz::event_kind::garbage_break:
+            _ab.on_garbage_break();
+            break;
 
         case pz::event_kind::pop:
         {
@@ -1031,7 +1005,8 @@ void battle::_handle_events()
 
         case pz::event_kind::topout:
         {
-            int dmg = _topout_damage(e);
+            int dmg = _ab.overflow_damage(e);
+            _refresh_party_bars();   // a guard on the bench may have taken a share
             bn::string<24> text = "OVERFLOW! -";
             text.append(bn::to_string<8>(dmg));
             _show_toast(text);
@@ -1446,6 +1421,11 @@ void battle::_show_legend(bool show)
 
 void battle::_update_enemy()
 {
+    if(_ab.gauge_frozen())
+    {
+        return;   // Foresight
+    }
+
     if(++_enemy_gauge >= _enemy_period)
     {
         _enemy_gauge = 0;
@@ -1469,6 +1449,13 @@ void battle::_update_enemy()
         }
 
         if(w > 6) w = 6;
+
+        if(! _ab.on_enemy_attack(w, h))
+        {
+            _enemy_sprite.shake(6);
+            return;   // dodged or thrown back (the engine says which)
+        }
+
         // the attack flies from the enemy onto the board; garbage drops on impact
         for(int i = 0; i < 3; ++i)
         {
@@ -1496,6 +1483,7 @@ void battle::_update_enemy()
 void battle::_do_switch(int to)
 {
     _active = to;
+    _ab.switch_in(to);
     g_run.lead = to;   // whoever is out stays out for the next battle
     _player_sprite.create(active().species, 142, 94, true);
     _player_sprite.flash(10);
@@ -1510,7 +1498,7 @@ int battle::_switch_need()
     int need = 150 - species_of(active().species).spd;
     if(need < 30) need = 30;
     need = (need * S(set_switch_time)) / 100;
-    return need < 1 ? 1 : need;
+    return _ab.switch_need(need < 1 ? 1 : need);
 }
 
 // L / R: a tap moves the switch target (L back, R forward), holding either one charges a switch
@@ -1575,16 +1563,24 @@ bool battle::_update_switch()
     return true;
 }
 
-// B (held): charges a power that turns the two blocks under the cursor into your type.
-// Takes set_convert_time % of the switch time. Returns true while charging.
+// B (held): charges the B power. Convert mode turns the two blocks under the cursor into your
+// type; typed mode fires the active creature's type power. Takes set_convert_time % of the switch
+// time. A full charge waits (held) until the power can do something. Returns true while charging.
 bool battle::_update_convert(bool switching)
 {
-    if(bn::keypad::b_pressed() && ! switching && _converts_left == 0)
+    if(S(set_b_power_mode) == ab::b_off)
+    {
+        return false;
+    }
+
+    bool none_left = _ab.b_uses_left() == 0;
+
+    if(bn::keypad::b_pressed() && ! switching && none_left)
     {
         _show_toast("No B power left!");
     }
 
-    if(switching || ! bn::keypad::b_held() || _converts_left == 0)
+    if(switching || ! bn::keypad::b_held() || none_left)
     {
         if(_convert_charge)
         {
@@ -1611,32 +1607,79 @@ bool battle::_update_convert(bool switching)
 
     if(_convert_charge >= need)
     {
-        // a full charge waits (held) until there is something under the cursor to convert
-        int type = active_species().type;
-        int changed = _board.convert_cursor(type);
+        int power = _ab.b_power();
 
-        if(changed)
+        if(_ab.fire_b())
         {
-            for(int i = 0; i < 2; ++i)
+            if(power == ab::power_convert)
             {
-                int x, y;
-                _cell_center(_board.cursor_x() + i, _board.cursor_y(), x, y);
-                _spark(x, y, spark_puff);
+                for(int i = 0; i < 2; ++i)
+                {
+                    int x, y;
+                    _cell_center(_board.cursor_x() + i, _board.cursor_y(), x, y);
+                    _spark(x, y, spark_puff);
+                }
+                _show_toast("Converted!");
+            }
+            else
+            {
+                bn::string<24> text = ab::power_name(power);
+                text.append("!");
+                _show_toast(text);
+                _player_sprite.flash(12);
             }
 
             _convert_charge = 0;
             _charge_bar.set_visible(false);
-            if(_converts_left > 0)
-            {
-                --_converts_left;
-                _refresh_converts();
-            }
-            _show_toast("Converted!");
+            _refresh_converts();
             return false;
         }
     }
 
     return true;
+}
+
+// once per board frame: ability timers, strikes straight at the enemy and the messages
+void battle::_update_abilities()
+{
+    _ab.update();
+
+    int bonus = _ab.take_bonus_damage();
+    if(bonus > 0 && _enemy_hp > 0)
+    {
+        _enemy_hp -= bonus;
+        _enemy_sprite.shake(8);
+        _enemy_sprite.flash(8);
+        _spark(enemy_x, enemy_y, spark_hit);
+    }
+
+    if(_toast_wait > 0)
+    {
+        --_toast_wait;
+    }
+    else if(const char* text = _ab.pop_toast())
+    {
+        _show_toast(text);
+        _toast_wait = 30;
+    }
+
+    _refresh_converts();
+}
+
+// Flurry's one-hit knockout: the creature out gains a level on the spot
+void battle::_level_up_active()
+{
+    member& m = active();
+    if(m.level >= 60)
+    {
+        return;
+    }
+
+    int old_max = member_max_hp(m);
+    ++m.level;
+    m.hp += member_max_hp(m) - old_max;
+    _refresh_player();
+    _player_sprite.flash(20);
 }
 
 void battle::_frame_update(bool board_active, const pz::board_input& input)
@@ -1852,10 +1895,17 @@ battle_result battle::run()
 
         _update_enemy();
         _frame_update(true, input);
+        _update_abilities();
 
         if(_enemy_hp <= 0)
         {
             _enemy_hp = 0;
+
+            if(_ab.on_enemy_ko())
+            {
+                _level_up_active();
+            }
+
             int points = score_for_ko(_enemy_level, _enemy_max_hp);
             g_run.score += points;
             bn::string<24> gained = "+";
@@ -1869,6 +1919,13 @@ battle_result battle::run()
             }
 
             _next_enemy_sequence();
+        }
+
+        if(active().hp <= 0 && _ab.try_revive(_active, g_run.revive_used))
+        {
+            _player_sprite.flash(30);
+            _refresh_party_bars();
+            _update_abilities();
         }
 
         if(active().hp <= 0)

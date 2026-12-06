@@ -81,6 +81,7 @@ struct run_state
     int battles_won = 0;
     int score = 0;      // points from knocked out enemy creatures (see score_for_ko)
     uint32_t seed = 1;
+    bool revive_used = false;   // Healing Light's once-per-run revive
 
     uint32_t rand();
     int rand_range(int n) { return int(rand() % uint32_t(n)); }

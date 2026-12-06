@@ -119,6 +119,9 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
     ui::text_line info_line;
     ui::stat_line stats_line;
     ui::matchup_rows matchups;
+    ui::ability_info abilities;
+    bool show_abilities = false;   // R: the trait / B power page instead of stats and matchups
+    ui::text_line r_hint;
     ui::text_line footer;
     ui::text_line page;
     ui::creature_sprite creature;
@@ -182,9 +185,18 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
             // the type block sits just left of the (centred) line
             type_icon = ui::block_icon(si.type, 128 - ui::small_text().width(info) / 2 - 20, 100);
 
-            show_stats(stats_line, o.species, o.level, 115);
-
-            matchups.show(si.type, 8, 127);
+            if(show_abilities)
+            {
+                stats_line.clear();
+                matchups.clear();
+                abilities.show(o.species, 12, 115);
+            }
+            else
+            {
+                abilities.clear();
+                show_stats(stats_line, o.species, o.level, 115);
+                matchups.show(si.type, 8, 127);
+            }
 
             bn::string<64> foot;
             if(! blocked)
@@ -200,6 +212,10 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
             if(cfg.party_and_map)
             {
                 foot.append("  START party  SEL map");
+            }
+            if(ui::abilities_shown())
+            {
+                r_hint.set(4, 72, show_abilities ? "R: stats" : "R: traits");
             }
             footer.set(120, 150, foot, ui::align::center);
 
@@ -220,6 +236,11 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
         else if(bn::keypad::right_pressed() && count > 1)
         {
             index = (index + 1) % count;
+            dirty = true;
+        }
+        else if(bn::keypad::r_pressed() && ui::abilities_shown())
+        {
+            show_abilities = ! show_abilities;
             dirty = true;
         }
         else if(bn::keypad::a_pressed() && options[index].blocked == evo_status::ready)
@@ -658,12 +679,14 @@ void party_scene()
     ui::bar bars[max_party];
     ui::stat_line stats;
     ui::matchup_rows matchups;
+    ui::ability_info abilities;
+    bool show_abilities = false;
 
     bn::string<48> t = "PARTY ";
     t.append(bn::to_string<4>(g_run.party_count));
     t.append("/");
     t.append(bn::to_string<4>(g_run.party_slots));
-    t.append("   A: set lead   B: back");
+    t.append(ui::abilities_shown() ? "  A: lead  R: traits  B: back" : "   A: set lead   B: back");
     title.set(120, 1, t, ui::align::center);
 
     auto card_x = [](int i) { return 10 + (i % 2) * 116; };
@@ -732,8 +755,18 @@ void party_scene()
         {
             shown = index;
             const member& m = g_run.party[index];
-            show_stats(stats, m.species, m.level, 121);
-            matchups.show(species_of(m.species).type, 8, 132);
+            if(show_abilities)
+            {
+                stats.clear();
+                matchups.clear();
+                abilities.show(m.species, 12, 121);
+            }
+            else
+            {
+                abilities.clear();
+                show_stats(stats, m.species, m.level, 121);
+                matchups.show(species_of(m.species).type, 8, 132);
+            }
             marker = ui::icon(ui::icon_arrow_r, card_x(index) - 12, card_y(index) + 8);
         }
 
@@ -761,6 +794,12 @@ void party_scene()
                 row = (row + 1) % rows;
                 index = row * 2 + col < g_run.party_count ? row * 2 + col : row * 2;
             }
+        }
+
+        if(bn::keypad::r_pressed() && ui::abilities_shown())
+        {
+            show_abilities = ! show_abilities;
+            shown = -1;
         }
 
         if(bn::keypad::a_pressed() && g_run.party_count > 0)

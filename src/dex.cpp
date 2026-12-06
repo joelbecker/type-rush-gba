@@ -224,7 +224,7 @@ void evo_chain(bn::string<64>& out, int species)
 class dex_page
 {
 public:
-    void show(int species)
+    void show(int species, bool abilities = false)
     {
         const species_info& si = gen::species[species];
         bool seen = dex_seen(species);
@@ -277,7 +277,15 @@ public:
             _evo.set(120, 84, evo, ui::align::center);
 
             bn::string<64> lines[3];
-            int n = ui::wrap_text(si.lore, 224, lines, 3);
+            int n = abilities ? 0 : ui::wrap_text(si.lore, 224, lines, 3);
+            if(abilities)
+            {
+                _abilities.show(species, 20, 93);
+            }
+            else
+            {
+                _abilities.clear();
+            }
             for(int i = 0; i < 3; ++i)
             {
                 if(i < n)
@@ -298,6 +306,7 @@ public:
             _stats[0].set(96, 54, seen ? "Seen in battle." : "");
             _stats[1].set(96, 64, "");
             _evo.clear();
+            _abilities.clear();
             _lore[0].set(120, 100, "Catch it during a run to", ui::align::center);
             _lore[1].set(120, 110, "learn more about it.", ui::align::center);
             _lore[2].clear();
@@ -328,6 +337,7 @@ private:
     ui::stat_line _stat_line;
     ui::text_line _evo;
     ui::text_line _lore[3];
+    ui::ability_info _abilities;
     ui::matchup_rows _matchups;
 };
 
@@ -479,7 +489,9 @@ private:
 int detail_scene(int index, ui::text_line& footer)
 {
     dex_page page;
-    footer.set(120, 150, "</>: prev / next     B: back to list", ui::align::center);
+    bool abilities = false;   // R: the trait / B power instead of the lore
+    footer.set(120, 150, ui::abilities_shown() ? "</>: prev / next   R: traits   B: list" :
+                                                 "</>: prev / next     B: back to list", ui::align::center);
     ui::dpad_repeat dpad;
     int shown = -1;
     ui::wait_frames(1);
@@ -501,10 +513,16 @@ int detail_scene(int index, ui::text_line& footer)
             }
         }
 
+        if(bn::keypad::r_pressed() && ui::abilities_shown())
+        {
+            abilities = ! abilities;
+            shown = -1;
+        }
+
         if(index != shown)
         {
             shown = index;
-            page.show(gen::dex_order[index]);
+            page.show(gen::dex_order[index], abilities);
         }
 
         if(bn::keypad::b_pressed())

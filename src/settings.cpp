@@ -58,7 +58,7 @@ void settings_load()
         {
             g_settings.values[i] = v;
             customised = customised || (v != setting_defs[i].def && i != set_type_preview && i != set_manual_raise &&
-                                         i != set_convert_limit);
+                                         i < set_convert_limit);
         }
     }
 
@@ -92,7 +92,11 @@ namespace
     bool is_setting(int id) { return id < setting_count; }
 
     // preferences, kept on the general page in both modes
-    bool is_general(int id) { return id == set_type_preview || id == set_manual_raise || id == set_convert_limit; }
+    bool is_general(int id)
+    {
+        return id == set_type_preview || id == set_manual_raise || id == set_convert_limit || id == set_b_power_mode ||
+               id == set_traits || id == set_trait_impact;
+    }
 
     const char* row_name(int id)
     {
@@ -103,7 +107,7 @@ namespace
     const char* row_help(int id)
     {
         return id == row_open_tuning ? "How the levels spread over a run (A)" :
-               id == row_open_general ? "Type preview, raise speed, B power (A)" :
+               id == row_open_general ? "Preview, raise, B power, traits (A)" :
                id == row_back ? "Back to the main settings (A or B)" : setting_defs[id].help;
     }
 
@@ -126,7 +130,10 @@ namespace
         {
             rows[n++] = set_type_preview;
             rows[n++] = set_manual_raise;
+            rows[n++] = set_b_power_mode;
             rows[n++] = set_convert_limit;
+            rows[n++] = set_traits;
+            rows[n++] = set_trait_impact;
             rows[n++] = row_back;
             return n;
         }
@@ -165,6 +172,18 @@ namespace
         if(id == set_convert_limit && value >= convert_unlimited)
         {
             out = "No limit";
+            return;
+        }
+
+        if(id == set_b_power_mode)
+        {
+            out = value == 0 ? "Off" : value == 1 ? "Convert" : "Typed";
+            return;
+        }
+
+        if(id == set_traits)
+        {
+            out = value ? "On" : "Off";
             return;
         }
 

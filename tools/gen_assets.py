@@ -1111,7 +1111,7 @@ def gen_headers(tile_count):
         lines.append('        { "%s", ptype::%s, %d, %d, %d, %d, %d, { %d, %d }, %s,' % (
             sp['name'], sp['type'], hp, atk, df, spd, sp['stage'], evo[0], evo[1],
             'true' if sp.get('starter') else 'false'))
-        lines.append('          "%s" },' % LORE[sp['key']].replace('"', '\\"'))
+        lines.append('          "%s", trait::%s },' % (LORE[sp['key']].replace('"', '\\"'), sp['trait']))
     lines.append('    };')
     # Puzdex order: by type, each evolution line together (stage 1 first)
     order = []

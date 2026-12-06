@@ -10,7 +10,10 @@
 #include "bn_sprite_items_bar.h"
 #include "bn_sprite_items_icons.h"
 #include "bn_sprite_items_mini_types.h"
+#include "abilities.h"
 #include "game_types.h"
+#include "gen_roster.h"
+#include "settings.h"
 #include "gen_sprites.h"
 
 namespace ui
@@ -443,6 +446,56 @@ void wait_frames(int frames)
     for(int i = 0; i < frames; ++i)
     {
         bn::core::update();
+    }
+}
+
+}
+
+namespace ui
+{
+
+bool abilities_shown()
+{
+    return S(set_traits) || S(set_b_power_mode) == ab::b_typed;
+}
+
+void ability_info::show(int species, int x, int y, int pitch)
+{
+    clear();
+    const species_info& si = gen::species[species];
+    int n = 0;
+
+    if(S(set_traits) && si.trait != trait::none)
+    {
+        bn::string<48> name = "Trait: ";
+        name.append(ab::trait_name(si.trait));
+        if(ab::tier_of(species) < 3)
+        {
+            name.append(ab::tier_of(species) == 1 ? " (1/2)" : " (3/4)");   // grows with evolution
+        }
+        _lines[n].set(x, y + n * pitch, name);
+        ++n;
+        _lines[n].set(x + 8, y + n * pitch, ab::trait_desc(si.trait, ab::tier_of(species)));
+        ++n;
+    }
+
+    if(S(set_b_power_mode) == ab::b_typed)
+    {
+        int power = ab::power_of_type(si.type);
+        bn::string<48> name = "B power: ";
+        name.append(ab::power_name(power));
+        _lines[n].set(x, y + n * pitch, name);
+        ++n;
+        _lines[n].set(x + 8, y + n * pitch, ab::power_desc(power));
+        ++n;
+    }
+}
+
+void ability_info::clear()
+{
+    for(text_line& l : _lines)
+    {
+        l.clear();
     }
 }
 

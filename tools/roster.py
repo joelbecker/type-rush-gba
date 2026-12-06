@@ -226,6 +226,30 @@ for _a, _b in (('joltbeetle', 'voltitan'), ('oculord', 'omniscle'), ('kickaroo',
                ('nightfang', 'eclipsor'), ('glimmerpuff', 'seraphluff'), ('gustwing', 'tempestalon')):
     next(r for r in ROSTER if r['key'] == _a)['evo'] = [_b]
 
+# Line traits (see include/abilities.h): one per evolution line, keyed by the line's first stage.
+LINE_TRAITS = {
+    'sproutle': 'soothing_bloom', 'vinelet': 'overgrowth', 'cactorn': 'bloom_after_battle',
+    'embit': 'worthy_foe', 'ashpup': 'quick_draw', 'wickit': 'will_o_wisp',
+    'puddlet': 'downpour', 'shellby': 'shell_up', 'drizzlet': 'ahead_of_storm',
+    'voltick': 'capacitor', 'sparkfuzz': 'thundercloud',
+    'mindlet': 'precognition', 'wispy': 'phase',
+    'pebbit': 'tough_training', 'jabbit': 'flurry',
+    'shadepup': 'ambush', 'sneakat': 'light_fingers',
+    'boltnut': 'self_assembly', 'rivetpup': 'loyal_guard', 'clinkbug': 'wind_chime',
+    'puffkin': 'healing_light', 'pixibell': 'mischief',
+    'wyrmlet': 'storm_wings',
+    'chirpin': 'tailwind', 'lumpo': 'dead_weight',
+}
+for _root, _trait in LINE_TRAITS.items():
+    _stack = [_root]
+    while _stack:
+        _k = _stack.pop()
+        _r = next(r for r in ROSTER if r['key'] == _k)
+        _r['trait'] = _trait
+        _stack += _r['evo']
+for _r in ROSTER:
+    assert 'trait' in _r, _r['key']
+
 KEYS = [r['key'] for r in ROSTER]
 for r in ROSTER:
     for e in r['evo']:

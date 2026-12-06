@@ -113,6 +113,19 @@ private:
     text_line _parts[8];
 };
 
+// A creature's line trait and typed B power (whichever the settings turn on), as up to four
+// lines from y: "Trait: name", its effect, "B power: name", its effect.
+bool abilities_shown();   // anything to show with the current settings
+class ability_info
+{
+public:
+    void show(int species, int x, int y, int pitch = 9);
+    void clear();
+
+private:
+    text_line _lines[4];
+};
+
 class matchup_rows
 {
 public:

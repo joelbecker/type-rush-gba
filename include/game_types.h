@@ -54,6 +54,41 @@ constexpr int type_effectiveness[ptype::count][ptype::count] = {
     /* CLR */ { eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::R, eff_detail::N, eff_detail::N, eff_detail::N },
 };
 
+// Line traits: one per evolution line (see abilities.h for what each does).
+namespace trait
+{
+    enum : int
+    {
+        none,
+        soothing_bloom,
+        overgrowth,
+        bloom_after_battle,
+        worthy_foe,
+        quick_draw,
+        will_o_wisp,
+        downpour,
+        shell_up,
+        ahead_of_storm,
+        capacitor,
+        thundercloud,
+        precognition,
+        phase,
+        tough_training,
+        flurry,
+        ambush,
+        light_fingers,
+        self_assembly,
+        loyal_guard,
+        wind_chime,
+        healing_light,
+        mischief,
+        storm_wings,
+        tailwind,
+        dead_weight,
+        count
+    };
+}
+
 struct species_info
 {
     const char* name;
@@ -66,6 +101,7 @@ struct species_info
     int evo[2];
     bool starter;
     const char* lore;   // Puzdex blurb
+    int trait;          // line trait (trait::)
 };
 
 #endif

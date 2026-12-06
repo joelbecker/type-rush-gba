@@ -58,4 +58,7 @@ const setting_def setting_defs[setting_count] = {
     { "Pace step %",              20,  5,  60,  5, "Change per Pace level" },
     { "Pace late share %",        50,  0, 100, 10, "0: all at once, 100: all as growth" },
     { "Conversion limit",         1,   0,  10,  1, "B power uses per battle" },
+    { "B power",                  2,   0,   2,  1, "Off, Convert (aimed) or Typed" },
+    { "Line traits",              1,   0,   1,  1, "Each evolution line's own trait" },
+    { "Trait impact %",           100, 25, 300, 25, "Strength of every line trait" },
 };

@@ -99,6 +99,11 @@ public:
     int stop_percent = 100;      // scales the rise pause after combos / chains
     int raise_speed = 2;         // px per frame while raising manually
 
+    // ability hooks (all off by default; see abilities.h)
+    int own_garbage_percent = 0;  // broken garbage: chance a cell becomes active_type
+    int own_garbage_cells = 0;    // broken garbage: the next N cells become active_type
+    int extra_break_percent = 0;  // broken garbage: chance a second row breaks at once
+
     void init(uint32_t seed, int start_blocks);
 
     void update(const board_input& input);
@@ -108,6 +113,12 @@ public:
 
     // power: turns the idle blocks under the cursor into the given type; returns how many changed
     int convert_cursor(int type);
+
+    // ability hooks
+    bool convert_cell(int x, int y, int type);   // an idle block becomes the given type
+    void add_stop(int frames);                  // pauses the rise (as a combo does)
+    int break_all_garbage();                    // every idle garbage piece starts breaking
+    int force_clear(int type);                  // every idle block of a type clears as one match
 
     // queries
     const cell& at(int x, int y) const { return _cells[y][x]; }
@@ -152,6 +163,7 @@ private:
     struct queued { int8_t w; int8_t h; };
     queued _queue[8];
     int _queued_count = 0;
+    bool _extra_breaking = false;
 
     board_event& _push_event(event_kind kind);
     bool _is_support(int x, int y) const;
