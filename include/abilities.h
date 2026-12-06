@@ -183,6 +183,7 @@ private:
     void _toast(const char* text);
     void _heal(int i, int tenths_of_percent);
     void _apply_active();
+    bool _clearing() const;
     int _raw_damage(const pz::board_event& e, int atk_pct) const;
     int _blocks_damage(int blocks) const;
     bool _fire(int power_id, int own);

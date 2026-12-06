@@ -490,10 +490,11 @@ struct battle_sim
     {
         switch(power)
         {
-        case ab::power_bulwark:  return height >= pz::board::vis - 4;
-        case ab::power_counter:  return gauge * 2 > period;
-        case ab::power_foresight: return gauge * 10 > period * 7 || height >= pz::board::vis - 3;
-        case ab::power_charm:    return gauge * 10 > period * 7 || php[active] * 2 < p.max_hp();
+        // never while in danger: holding B locks the board (a human lets go there too)
+        case ab::power_bulwark:  return height >= pz::board::vis - 5 && ! danger;
+        case ab::power_counter:  return gauge * 2 > period && ! danger;
+        case ab::power_foresight: return (gauge * 10 > period * 6 || height >= pz::board::vis - 5) && ! danger;
+        case ab::power_charm:    return (gauge * 10 > period * 7 || php[active] * 2 < p.max_hp()) && ! danger;
         case ab::power_tide:     return garbage_cells(board) >= 6 && ! danger;
         case ab::power_shadow_steal: return garbage_cells(board) >= 6 && ! danger;
         case ab::power_overcharge: return clearing(board) && board.chain_count() > 1;
@@ -506,7 +507,7 @@ struct battle_sim
                     const pz::cell& c = board.at(x, y);
                     if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::idle && c.type == p.si().type) ++n;
                 }
-            return n >= 7 || (danger && n >= 4);
+            return n >= 7 && ! danger;
         }
         case ab::power_mimic:
         {
@@ -645,10 +646,11 @@ struct battle_sim
                     {
                         ++b_used;
                         if(power == ab::power_convert) converted += 2;
-                        charging = false;
-                        charge = 0;
-                        wait = cfg.react;
                     }
+                    // fired, or nothing to do with it right now: let go of B
+                    charging = false;
+                    charge = 0;
+                    wait = cfg.react;
                 }
             }
 
@@ -681,8 +683,7 @@ struct battle_sim
                     if(trace) fprintf(stderr, "  [f%d best %d at %d,%d]\n", frames, m.value, m.x, m.y);
                     // a charging bot only lets go for something worth it, or to defend
                     int bar = charging ? 250 : 1;
-                    bool defensive = power == ab::power_bulwark || power == ab::power_foresight || power == ab::power_roar;
-                    if(m.value >= bar || (charging && danger && m.value > 0 && ! defensive))
+                    if(m.value >= bar || (charging && danger && m.value > 0))
                     {
                         charging = false;
                         charge = 0;

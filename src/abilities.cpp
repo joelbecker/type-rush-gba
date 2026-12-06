@@ -26,7 +26,7 @@ namespace
         "Extra damage before attacks build",
         "Extra B power uses",
         "Combos charge a lightning strike",
-        "Attacks during chains are foreseen",
+        "Attacks during clears are foreseen",
         "Garbage may break two rows at once",
         "Clearing types you fear: ATK up",
         "Chains raise ATK for the battle",
@@ -34,12 +34,12 @@ namespace
         "KOs steal B uses, delay next foe",
         "Breaking garbage: ATK and DEF up",
         "Once sent out, shares overflow hits",
-        "Longer grace before an overflow",
+        "Longer grace, softer overflows",
         "Chains heal",
         "Resisted blocks hit harder",
         "Enemy garbage comes narrower",
         "Each switch-in raises ATK",
-        "Survives one lethal overflow" };
+        "Softer overflows, survives a lethal" };
 
     const char* const power_names[power_count] = {
         "Graft", "Scorch", "Tide", "Overcharge", "Foresight", "Counter", "Shadow Steal", "Bulwark", "Charm",
@@ -212,7 +212,7 @@ void engine::_apply_active()
         return;
     }
 
-    _board->own_garbage_percent = _has(trait::will_o_wisp) ? _eff(35, _active) : 0;
+    _board->own_garbage_percent = _has(trait::will_o_wisp) ? _eff(50, _active) : 0;
     _board->grace_frames = _base_grace + (_has(trait::wind_chime) ? (_base_grace * _eff(50, _active)) / 100 : 0);
     _board->extra_break_percent = _has(trait::phase) ? _eff(100, _active) : 0;
 }
@@ -228,7 +228,7 @@ int engine::set_enemy(const fighter& enemy, int* gauge, int period)
     // Storm Wings (final form): slower enemy attacks
     if(_has(trait::storm_wings) && _tier(_active) >= 3)
     {
-        period += (period * _eff(15, _active)) / 100;
+        period += (period * _eff(10, _active)) / 100;
     }
 
     _period = period;
@@ -267,8 +267,8 @@ void engine::switch_in(int index)
 
     if(_has(trait::tailwind))
     {
-        int cap = _eff(50, index);
-        st.atk_pct += _eff(10, index);
+        int cap = _eff(60, index);
+        st.atk_pct += _eff(15, index);
         if(st.atk_pct > cap) st.atk_pct = cap;
         _toast("Tailwind! ATK up");
     }
@@ -345,7 +345,7 @@ int engine::attack_damage(const pz::board_event& e)
     int total = _raw_damage(e, st.atk_pct);
 
     int bonus = 0;
-    if(_has(trait::worthy_foe) && _o.elite_or_boss) bonus += _eff(40, _active);
+    if(_has(trait::worthy_foe) && _o.elite_or_boss) bonus += _eff(30, _active);
     if(_has(trait::ahead_of_storm) && _gauge && *_gauge * 2 < _period) bonus += _eff(30, _active);
     if(_has(trait::quick_draw) && st.quick_timer > 0) bonus += _eff(20, _active);
 
@@ -412,7 +412,7 @@ void engine::on_match(const pz::board_event& e)
     int own = e.counts[p.type];
 
     // Overgrowth: a block next to your type turns into it
-    if(_has(trait::overgrowth) && own > 0 && _board && _rand(100) < _eff(100, _active))
+    if(_has(trait::overgrowth) && own > 0 && _board && _rand(100) < _eff(60, _active))
     {
         int cand_x[pz::board::rows * pz::board::cols];
         int cand_y[pz::board::rows * pz::board::cols];
@@ -455,7 +455,7 @@ void engine::on_match(const pz::board_event& e)
     }
 
     // Downpour: a big clear turns bottom-row blocks into your type
-    if(_has(trait::downpour) && e.total >= 10 - _tier(_active) && _board)
+    if(_has(trait::downpour) && e.total >= 8 - _tier(_active) && _board)
     {
         int want = (3 * _o.impact + 50) / 100;
         int y = pz::board::rows - 1;
@@ -483,9 +483,9 @@ void engine::on_match(const pz::board_event& e)
                 int cap = _eff(50, _active);
                 if(st.atk_pct < cap)
                 {
-                    st.atk_pct += _eff(10, _active);
+                    st.atk_pct += _eff(15, _active);
                     if(st.atk_pct > cap) st.atk_pct = cap;
-                    _toast("Tough Training! ATK up");
+                    _toast("Tough Training!");
                 }
                 break;
             }
@@ -495,7 +495,7 @@ void engine::on_match(const pz::board_event& e)
     // Soothing Bloom: 4+ combos push the enemy's attack back further (the battle pushes it too)
     if(_has(trait::soothing_bloom) && e.total >= 4 && _gauge)
     {
-        *_gauge -= (e.total * 12 * _eff(100, _active)) / 100;
+        *_gauge -= (e.total * 30 * _eff(100, _active)) / 100;
         if(*_gauge < 0) *_gauge = 0;
         if(_tier(_active) >= 3)
         {
@@ -507,7 +507,7 @@ void engine::on_match(const pz::board_event& e)
     if(_has(trait::thundercloud) && (e.total >= 4 || e.chain > 1))
     {
         _cloud += e.total;
-        if(_cloud >= 20)
+        if(_cloud >= 12)
         {
             _cloud = 0;
             int d = _blocks_damage((8 * _eff(100, _active)) / 100);
@@ -553,11 +553,11 @@ void engine::on_garbage_break()
         int cap = _eff(40, _active);
         if(st.atk_pct < cap || st.def_pct < cap)
         {
-            st.atk_pct += _eff(5, _active);
-            st.def_pct += _eff(5, _active);
+            st.atk_pct += _eff(8, _active);
+            st.def_pct += _eff(8, _active);
             if(st.atk_pct > cap) st.atk_pct = cap;
             if(st.def_pct > cap) st.def_pct = cap;
-            _toast("Self-Assembly! ATK DEF up");
+            _toast("Self-Assembly!");
         }
     }
 }
@@ -642,6 +642,11 @@ int engine::overflow_damage(const pz::board_event& e)
         }
     }
 
+    if(_has(trait::dead_weight) || _has(trait::wind_chime))
+    {
+        total -= (total * _eff(20, _active)) / 100;
+    }
+
     if(_has(trait::dead_weight) && ! st.dead_weight_used && p.hp && total >= *p.hp && *p.hp > 1)
     {
         st.dead_weight_used = true;
@@ -650,6 +655,24 @@ int engine::overflow_damage(const pz::board_event& e)
     }
 
     return total < 0 ? 0 : total;
+}
+
+// blocks are being cleared (a match or a chain is under way)
+bool engine::_clearing() const
+{
+    for(int y = pz::board::hid; y < pz::board::rows; ++y)
+    {
+        for(int x = 0; x < pz::board::cols; ++x)
+        {
+            const pz::cell& c = _board->at(x, y);
+            if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::clear)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 bool engine::on_enemy_attack(int& w, int& h)
@@ -668,13 +691,13 @@ bool engine::on_enemy_attack(int& w, int& h)
         return true;
     }
 
-    if(_has(trait::precognition) && _board && _board->chain_count() > 1 && _rand(100) < _eff(100, _active))
+    if(_has(trait::precognition) && _board && _clearing() && _rand(100) < _eff(100, _active))
     {
         _toast("Foreseen! Attack dodged");
         return false;
     }
 
-    if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(100, _active))
+    if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(60, _active))
     {
         --w;
     }
@@ -694,7 +717,7 @@ bool engine::on_enemy_ko()
         {
             ++_uses;
             ++_stolen;
-            _toast("Light Fingers! B power +1");
+            _toast("Stole a B use!");
         }
         _delay_next = true;
     }
