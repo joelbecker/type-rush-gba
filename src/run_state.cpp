@@ -306,6 +306,15 @@ void run_state::generate_trainer(map_node& node, int floor_index)
     node.trainer = int8_t(candidates[pick]);
     node.trainer_name = int8_t(rand_range(gen::trainers[node.trainer].name_count));
 
+    // Bosses never field colorless creatures: big late-game cascades hit them for full damage
+    // with every type, which made colorless bosses much easier than the rest.
+    bool no_colorless = kind == 2;
+    if(no_colorless && node.enemy_type == ptype::colorless)
+    {
+        node.enemy_type = int8_t(rand_range(ptype::count - 1));
+        if(node.enemy_type >= ptype::colorless) ++node.enemy_type;   // any other type, evenly
+    }
+
     // the team: the node's type first, then other distinct types
     int types[max_team] = { node.enemy_type, -1, -1 };
     for(int i = 1; i < size; ++i)
@@ -313,7 +322,7 @@ void run_state::generate_trainer(map_node& node, int floor_index)
         int t = rand_range(ptype::count);
         for(int guard = 0; guard < 32; ++guard)
         {
-            bool used = false;
+            bool used = no_colorless && t == ptype::colorless;
             for(int k = 0; k < i; ++k)
             {
                 used = used || types[k] == t;
@@ -323,6 +332,21 @@ void run_state::generate_trainer(map_node& node, int floor_index)
                 break;
             }
             t = rand_range(ptype::count);
+        }
+
+        // unlucky rolls: take the first type that fits
+        for(int scan = 0; scan < ptype::count; ++scan)
+        {
+            bool used = no_colorless && t == ptype::colorless;
+            for(int k = 0; k < i; ++k)
+            {
+                used = used || types[k] == t;
+            }
+            if(! used)
+            {
+                break;
+            }
+            t = (t + 1) % ptype::count;
         }
         types[i] = t;
     }

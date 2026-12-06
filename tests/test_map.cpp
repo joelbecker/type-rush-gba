@@ -42,6 +42,8 @@ int main()
                             ok = gen::species[n.team[k]].type != gen::species[n.team[i]].type;
                     }
                     if(ok && n.kind == node_kind::boss) ok = n.trainer == 6 + act;
+                    for(int i = 0; i < size && ok && n.kind == node_kind::boss; ++i)
+                        ok = gen::species[n.team[i]].type != ptype::colorless;   // bosses: no colorless
                     if(! ok) ++bad_teams;
                 }
         }
