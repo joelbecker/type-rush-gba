@@ -28,13 +28,13 @@ namespace
         "Combos charge a lightning strike",
         "Attacks during clears are foreseen",
         "Garbage may break two rows at once",
-        "Clearing types you fear: ATK up",
+        "Clearing the foe's type: ATK up",
         "Chains raise ATK for the battle",
         "First hit on each foe hits harder",
         "KOs steal B uses, delay next foe",
         "Breaking garbage: ATK and DEF up",
         "Once sent out, shares overflow hits",
-        "Longer grace, softer overflows",
+        "Overflows hurt less",
         "Chains heal",
         "Resisted blocks hit harder",
         "Enemy garbage comes narrower",
@@ -49,12 +49,12 @@ namespace
         "Your weakest blocks become yours",
         "Your type fills the bottom row",
         "All garbage starts breaking",
-        "Double damage for 4 seconds",
+        "Double damage for 6 seconds",
         "Freezes attacks and the stack",
         "Throws back the next attack",
         "Next garbage breaks into yours",
-        "Blocks the next overflow",
-        "Resets enemy attack, heals",
+        "Blocks the next 2 overflows",
+        "Resets enemy attack, heals 15%",
         "Clears every block of your type",
         "Uses the enemy type's power",
         "Turns the 2 blocks at the cursor" };
@@ -191,7 +191,6 @@ void engine::begin(const options& o, pz::board* board, const fighter* party, int
     }
     _active = active;
     _rng = o.seed ? o.seed : 1;
-    _base_grace = board ? board->grace_frames : 0;
     _uses = o.b_mode == b_off ? 0 : o.b_limit;
     _state[_active].been_out = true;
 
@@ -213,7 +212,6 @@ void engine::_apply_active()
     }
 
     _board->own_garbage_percent = _has(trait::will_o_wisp) ? _eff(50, _active) : 0;
-    _board->grace_frames = _base_grace + (_has(trait::wind_chime) ? (_base_grace * _eff(50, _active)) / 100 : 0);
     _board->extra_break_percent = _has(trait::phase) ? _eff(100, _active) : 0;
 }
 
@@ -228,7 +226,7 @@ int engine::set_enemy(const fighter& enemy, int* gauge, int period)
     // Storm Wings (final form): slower enemy attacks
     if(_has(trait::storm_wings) && _tier(_active) >= 3)
     {
-        period += (period * _eff(10, _active)) / 100;
+        period += (period * _eff(5, _active)) / 100;
     }
 
     _period = period;
@@ -345,7 +343,7 @@ int engine::attack_damage(const pz::board_event& e)
     int total = _raw_damage(e, st.atk_pct);
 
     int bonus = 0;
-    if(_has(trait::worthy_foe) && _o.elite_or_boss) bonus += _eff(30, _active);
+    if(_has(trait::worthy_foe) && _o.elite_or_boss) bonus += _eff(25, _active);
     if(_has(trait::ahead_of_storm) && _gauge && *_gauge * 2 < _period) bonus += _eff(30, _active);
     if(_has(trait::quick_draw) && st.quick_timer > 0) bonus += _eff(20, _active);
 
@@ -412,7 +410,7 @@ void engine::on_match(const pz::board_event& e)
     int own = e.counts[p.type];
 
     // Overgrowth: a block next to your type turns into it
-    if(_has(trait::overgrowth) && own > 0 && _board && _rand(100) < _eff(60, _active))
+    if(_has(trait::overgrowth) && own > 0 && _board && _rand(100) < _eff(45, _active))
     {
         int cand_x[pz::board::rows * pz::board::cols];
         int cand_y[pz::board::rows * pz::board::cols];
@@ -455,7 +453,7 @@ void engine::on_match(const pz::board_event& e)
     }
 
     // Downpour: a big clear turns bottom-row blocks into your type
-    if(_has(trait::downpour) && e.total >= 8 - _tier(_active) && _board)
+    if(_has(trait::downpour) && e.total >= 7 - _tier(_active) && _board)
     {
         int want = (3 * _o.impact + 50) / 100;
         int y = pz::board::rows - 1;
@@ -478,7 +476,7 @@ void engine::on_match(const pz::board_event& e)
     {
         for(int t = 0; t < ptype::count; ++t)
         {
-            if(e.counts[t] && _chart(t, p.type) > 100)
+            if(e.counts[t] && (_chart(t, p.type) > 100 || t == _enemy.type))
             {
                 int cap = _eff(50, _active);
                 if(st.atk_pct < cap)
@@ -611,7 +609,7 @@ int engine::overflow_damage(const pz::board_event& e)
 
     if(_shield)
     {
-        _shield = false;
+        --_shield;
         _toast("Bulwark held!");
         return 0;
     }
@@ -634,17 +632,23 @@ int engine::overflow_damage(const pz::board_event& e)
         if(i != _active && _trait(i) == trait::loyal_guard && _state[i].been_out && _party[i].hp && *_party[i].hp > 0)
         {
             int share = (total * _eff(50, i)) / 100;
-            if(share > *_party[i].hp) share = *_party[i].hp;
-            *_party[i].hp -= share;
+            int taken = (share * 2) / 3;   // it braces for the hit
+            if(taken > *_party[i].hp) { taken = *_party[i].hp; share = (taken * 3) / 2; }
+            *_party[i].hp -= taken;
             total -= share;
             _toast("Loyal Guard!");
             break;
         }
     }
 
-    if(_has(trait::dead_weight) || _has(trait::wind_chime))
+    if(_has(trait::dead_weight))
     {
         total -= (total * _eff(20, _active)) / 100;
+    }
+
+    if(_has(trait::wind_chime))
+    {
+        total -= (total * _eff(30, _active)) / 100;   // its chime gives warning: softer overflows
     }
 
     if(_has(trait::dead_weight) && ! st.dead_weight_used && p.hp && total >= *p.hp && *p.hp > 1)
@@ -691,13 +695,13 @@ bool engine::on_enemy_attack(int& w, int& h)
         return true;
     }
 
-    if(_has(trait::precognition) && _board && _clearing() && _rand(100) < _eff(100, _active))
+    if(_has(trait::precognition) && _board && _clearing() && _rand(100) < _eff(50, _active))
     {
         _toast("Foreseen! Attack dodged");
         return false;
     }
 
-    if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(60, _active))
+    if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(40, _active))
     {
         --w;
     }
@@ -802,7 +806,7 @@ bool engine::_fire(int power_id, int own)
     case power_graft:
     {
         // the blocks that do the least against this foe become your type
-        int want = 3;
+        int want = 4;
         int done = 0;
         for(int pass = 0; pass < 3 && done < want; ++pass)
         {
@@ -837,12 +841,12 @@ bool engine::_fire(int power_id, int own)
         return _board->break_all_garbage() > 0;
 
     case power_overcharge:
-        _overcharge = 240;
+        _overcharge = 360;
         return true;
 
     case power_foresight:
-        _freeze = 300;
-        _board->add_stop(300);
+        _freeze = 480;
+        _board->add_stop(480);
         return true;
 
     case power_counter:
@@ -854,7 +858,7 @@ bool engine::_fire(int power_id, int own)
         return true;
 
     case power_shadow_steal:
-        _board->own_garbage_cells += 6;
+        _board->own_garbage_cells += 12;
         return true;
 
     case power_bulwark:
@@ -862,7 +866,7 @@ bool engine::_fire(int power_id, int own)
         {
             return false;
         }
-        _shield = true;
+        _shield = 2;
         return true;
 
     case power_charm:
@@ -870,7 +874,7 @@ bool engine::_fire(int power_id, int own)
         {
             *_gauge = 0;
         }
-        _heal(_active, 100);
+        _heal(_active, 150);
         return true;
 
     case power_roar:

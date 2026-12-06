@@ -507,7 +507,7 @@ struct battle_sim
                     const pz::cell& c = board.at(x, y);
                     if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::idle && c.type == p.si().type) ++n;
                 }
-            return n >= 7 && ! danger;
+            return n >= 5 && ! danger;
         }
         case ab::power_mimic:
         {

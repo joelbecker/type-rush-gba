@@ -155,7 +155,6 @@ private:
     fighter _enemy;
     int* _gauge = nullptr;
     int _period = 1;
-    int _base_grace = 0;
     int _uses = 0;
     int _stolen = 0;
     bool _delay_next = false;
@@ -163,7 +162,7 @@ private:
     int _overcharge = 0;
     int _freeze = 0;
     bool _counter_ready = false;
-    bool _shield = false;
+    int _shield = 0;      // Bulwark: overflows it still blocks
     int _cloud = 0;
     int _bonus_damage = 0;
     int _sequence = 0;
