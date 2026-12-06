@@ -215,11 +215,12 @@ def quad(c, size, f):
 
 
 def biped(c, size, f):
-    bw = 4 + size * 1.6; bh = 6 + size * 2.2
+    compact = f.get('compact')   # stocky: shorter body, head low between the shoulders
+    bw = 4 + size * 1.6; bh = 6 + size * (1.5 if compact else 2.2)
     cx = 16
     cy = GROUND - 3 - bh
     hr = 4 + size * 0.9
-    hy = cy - bh * 0.75 - hr * 0.5
+    hy = cy - bh * 0.6 - hr * 0.3 if compact else cy - bh * 0.75 - hr * 0.5
     if f.get('wings'):
         wings(c, cx, cy - bh * 0.4, 8 + size * 3, 5 + size * 2)
     if f.get('tail_flame'):
@@ -235,23 +236,46 @@ def biped(c, size, f):
         c.rect(lx - 2 - (size > 1), GROUND - 1, lx + 1 + (size > 1), GROUND, 'body')
     c.ellipse(cx, cy, bw, bh, 'body')
     c.ellipse(cx, cy + bh * 0.2, bw * 0.6, bh * 0.6, 'belly')
+    if f.get('belt'):
+        # championship belt: a band with a big gold plate and a gem
+        by = cy + bh * 0.3
+        c.rect(cx - bw + 1, by - 1, cx + bw - 1, by + 1, 'accent')
+        c.ellipse(cx, by, 3.2, 2.6, 'accent2')
+        c.set(cx, by, 'white')
     # arms
     arm_role = 'accent' if f.get('fists') else 'body'
     for s in (-1, 1):
         ax = cx + s * (bw + 0.5)
+        if f.get('victory') and s < 0:
+            # raised fist: the left arm punches the air
+            fx = cx - bw - 1.5
+            fy = hy + 1
+            c.line(cx - bw * 0.7, cy - bh * 0.3, fx, fy + 2, 'body', 2)
+            if f.get('fists'):
+                c.ellipse(fx, fy, 2.4 + size * 0.4, 2.4 + size * 0.4, arm_role)
+            continue
         c.line(cx + s * bw * 0.7, cy - bh * 0.3, ax + s * 1.5, cy + bh * 0.15, 'body', 2)
         if f.get('fists'):
             c.ellipse(ax + s * 1.5, cy + bh * 0.2, 2.2 + size * 0.4, 2.2 + size * 0.4, arm_role)
     if f.get('spikes'):
         spikes(c, [cx - 3, cx, cx + 3], hy - hr + 1, 3 + size)
     if f.get('ears') == 'long':
-        ears_long(c, cx - hr * 0.45, cx + hr * 0.45, hy - hr * 0.6, 5 + size * 2)
+        ear_len = 5 + size * 2
+        if compact:
+            ear_len = min(ear_len, hy - hr * 0.6)   # keep the tips on the canvas
+        ears_long(c, cx - hr * 0.45, cx + hr * 0.45, hy - hr * 0.6, ear_len)
     if f.get('ears') == 'pointy':
         ears_pointy(c, cx - hr * 0.6, cx + hr * 0.6, hy - hr * 0.5, 3 + size)
     if f.get('horns'):
         horn(c, cx - hr * 0.6, hy - hr * 0.6, 3 + size * 1.5, lean=-2)
         horn(c, cx + hr * 0.6, hy - hr * 0.6, 3 + size * 1.5, lean=2)
+    if f.get('headband'):
+        # the knot's tails stream out behind the head
+        c.line(cx + hr * 0.8, hy - hr * 0.45, cx + hr + 4, hy - hr * 0.1, 'accent', 2)
+        c.line(cx + hr * 0.8, hy - hr * 0.45, cx + hr + 3, hy + hr * 0.4, 'accent', 1)
     c.ellipse(cx, hy, hr, hr * 0.9, 'body')
+    if f.get('headband'):
+        c.rect(cx - hr + 0.5, hy - hr * 0.55 - 1, cx + hr - 0.5, hy - hr * 0.55, 'accent')
     if f.get('cactus'):
         for (x, y) in ((cx - 2, hy - 1), (cx + 2, hy + 2), (cx - 1, cy), (cx + 2, cy + 3)):
             c.set(x, y, 'accent2')
