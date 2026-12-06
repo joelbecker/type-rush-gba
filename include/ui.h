@@ -27,6 +27,8 @@ class text_line
 {
 public:
     void set(int x, int y, const bn::string_view& text, align a = align::left, bool big = false);
+    // small text in a stat grade's colour (see stat_grade_value)
+    void set_graded(int x, int y, const bn::string_view& text, int grade);
     void clear() { _sprites.clear(); }
     void set_visible(bool visible);
     void move_y(int dy);   // shifts the existing sprites, without regenerating the text
@@ -96,6 +98,21 @@ private:
 //   ATK  Strong vs [..]   Weak vs [..]
 //   DEF  Weak to   [..]   Resists [..]
 // The rows span x .. x + 220.
+// HP / ATK / DEF / SPD with each number coloured by its grade (run_state.h stat_grade):
+// red poor, orange weak, white normal, light green good, green great.
+class stat_line
+{
+public:
+    // values and grades in HP, ATK, DEF, SPD order. columns 4: one line centred on x;
+    // columns 2: "HP .. ATK .." and "DEF .. SPD .." on two lines from x, 10 px apart.
+    void show(const int* values, const int* grades, int x, int y, int columns = 4);
+    void clear();
+    void set_visible(bool visible);
+
+private:
+    text_line _parts[8];
+};
+
 class matchup_rows
 {
 public:

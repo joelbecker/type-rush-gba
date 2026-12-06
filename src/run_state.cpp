@@ -468,22 +468,84 @@ int run_state::max_distinct(int depth_index) const
     return types;
 }
 
-int run_state::pick_enemy_species(int type, int depth_index, node_kind kind)
+int enemy_stage_for(int depth_index, node_kind kind)
 {
-    int wanted_stage = 1;
-
     if(kind == node_kind::boss)
     {
-        wanted_stage = 3;
+        return 3;
     }
-    else if(depth_index >= 7 || kind == node_kind::elite)
+
+    if(depth_index >= 7 || kind == node_kind::elite)
     {
-        wanted_stage = depth_index >= 8 ? 3 : 2;
+        return depth_index >= 8 ? 3 : 2;
     }
-    else if(depth_index >= 4)
+
+    return depth_index >= 4 ? 2 : 1;
+}
+
+int run_state::stat_tier() const
+{
+    int next = floor + 1;
+    if(next >= boss_floor) next = boss_floor - 1;
+    return enemy_stage_for(depth(next), node_kind::battle);
+}
+
+int stat_grade(int base, int stat, int tier)
+{
+    // the stat's mean and spread over every species of that stage
+    int n = 0;
+    int sum = 0;
+    int values[gen::species_count];
+
+    for(int s = 0; s < gen::species_count; ++s)
     {
-        wanted_stage = 2;
+        const species_info& si = gen::species[s];
+        if(si.stage == tier)
+        {
+            int v = stat == 0 ? si.hp : stat == 1 ? si.atk : stat == 2 ? si.def : si.spd;
+            values[n++] = v;
+            sum += v;
+        }
     }
+
+    if(n < 2)
+    {
+        return grade_normal;
+    }
+
+    // compare in tenths of a standard deviation: (base - mean) * 10 / sd
+    int64_t var100 = 0;   // n^2 x the sum of squared deviations, kept in integers
+    for(int i = 0; i < n; ++i)
+    {
+        int64_t d = int64_t(values[i]) * n - sum;
+        var100 += d * d;
+    }
+
+    // sd * n = sqrt(var100 / n)
+    int64_t target = var100 / n;
+    int64_t sd_n = 0;
+    while((sd_n + 1) * (sd_n + 1) <= target)
+    {
+        ++sd_n;
+    }
+
+    if(sd_n == 0)
+    {
+        return grade_normal;
+    }
+
+    int64_t z10 = ((int64_t(base) * n - sum) * 10) / sd_n;
+
+    if(z10 >= 10) return grade_great;
+    if(z10 >= 4) return grade_good;
+    if(z10 <= -10) return grade_poor;
+    if(z10 <= -4) return grade_weak;
+    return grade_normal;
+}
+
+int run_state::pick_enemy_species(int type, int depth_index, node_kind kind)
+{
+    int wanted_stage = enemy_stage_for(depth_index, kind);
 
     // best stage <= wanted of this type, prefer exact
     int candidates[gen::species_count];

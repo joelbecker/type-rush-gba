@@ -2,6 +2,7 @@
 
 #include "bn_core.h"
 #include "bn_keypad.h"
+#include "bn_sprite_palette_item.h"
 #include "bn_sprite_palette_ptr.h"
 
 #include "common_variable_8x8_sprite_font.h"
@@ -48,6 +49,98 @@ void text_line::set(int x, int y, const bn::string_view& text, align a, bool big
 
     gen.set_bg_priority(0);
     gen.generate(x - 120, y - 80 + (big ? 8 : 4), text, _sprites);
+}
+
+namespace
+{
+    // the small font's palette with the white fill (index 14) tinted per grade
+    const bn::sprite_palette_item& grade_palette(int grade)
+    {
+        static bn::color colors[5][16];
+        static bn::optional<bn::sprite_palette_item> items[5];
+
+        if(! items[grade])
+        {
+            bn::span<const bn::color> base = common::variable_8x8_sprite_font.item().palette_item().colors_ref();
+            const bn::color tints[5] = {
+                bn::color(31, 12, 12), bn::color(31, 22, 12), bn::color(31, 31, 31),
+                bn::color(22, 31, 20), bn::color(10, 31, 14) };
+
+            for(int i = 0; i < 16 && i < base.size(); ++i)
+            {
+                colors[grade][i] = base[i];
+            }
+
+            colors[grade][14] = tints[grade];
+            items[grade] = bn::sprite_palette_item(bn::span<const bn::color>(colors[grade], 16), bn::bpp_mode::BPP_4);
+        }
+
+        return *items[grade];
+    }
+}
+
+void text_line::set_graded(int x, int y, const bn::string_view& text, int grade)
+{
+    _sprites.clear();
+    bn::sprite_text_generator& gen = small_text();
+    gen.set_left_alignment();
+    gen.set_bg_priority(0);
+    gen.set_palette_item(grade_palette(grade));
+    gen.generate(x - 120, y - 80 + 4, text, _sprites);
+    gen.set_palette_item(common::variable_8x8_sprite_font.item().palette_item());
+}
+
+void stat_line::show(const int* values, const int* grades, int x, int y, int columns)
+{
+    static const char* const labels[4] = { "HP ", "ATK ", "DEF ", "SPD " };
+    bn::sprite_text_generator& gen = small_text();
+    const char* gap = columns == 4 ? "  " : "   ";
+    int gap_w = gen.width(gap);
+
+    // widths first, to centre a single line
+    bn::string<8> numbers[4];
+    int widths[4];
+    int total = 0;
+    for(int i = 0; i < 4; ++i)
+    {
+        numbers[i] = bn::to_string<6>(values[i]);
+        widths[i] = gen.width(labels[i]) + gen.width(numbers[i]);
+        total += widths[i] + (i < 3 ? gap_w : 0);
+    }
+
+    int left = columns == 4 ? x - total / 2 : x;
+    int cx = left;
+    int cy = y;
+
+    for(int i = 0; i < 4; ++i)
+    {
+        if(columns == 2 && i == 2)
+        {
+            cx = left;
+            cy = y + 10;
+        }
+
+        _parts[i * 2].set(cx, cy, labels[i]);
+        cx += gen.width(labels[i]);
+        _parts[i * 2 + 1].set_graded(cx, cy, numbers[i], grades[i]);
+        cx += gen.width(numbers[i]) + gap_w;
+    }
+}
+
+void stat_line::clear()
+{
+    for(text_line& part : _parts)
+    {
+        part.clear();
+    }
+}
+
+void stat_line::set_visible(bool visible)
+{
+    for(text_line& part : _parts)
+    {
+        part.set_visible(visible);
+    }
 }
 
 void text_line::set_visible(bool visible)

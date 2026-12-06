@@ -23,17 +23,21 @@ bn::regular_bg_ptr menu_bg()
     return bg;
 }
 
-void append_stats(bn::string<64>& s, int species, int level)
+// A creature's stats at a level, each coloured by how its species compares with the creatures
+// enemies field at this point of the run (see run_state::stat_tier).
+void show_stats(ui::stat_line& line, int species, int level, int y)
 {
     const species_info& si = species_of(species);
-    s.append("HP ");
-    s.append(bn::to_string<4>(stat_max_hp(species, level)));
-    s.append("  ATK ");
-    s.append(bn::to_string<4>(stat_value(si.atk, level)));
-    s.append("  DEF ");
-    s.append(bn::to_string<4>(stat_value(si.def, level)));
-    s.append("  SPD ");
-    s.append(bn::to_string<4>(stat_value(si.spd, level)));
+    int values[4] = { stat_max_hp(species, level), stat_value(si.atk, level), stat_value(si.def, level),
+                      stat_value(si.spd, level) };
+    int bases[4] = { si.hp, si.atk, si.def, si.spd };
+    int grades[4];
+    int tier = g_run.stat_tier();
+    for(int i = 0; i < 4; ++i)
+    {
+        grades[i] = stat_grade(bases[i], i, tier);
+    }
+    line.show(values, grades, 120, y);
 }
 
 struct pick_option
@@ -113,7 +117,7 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
     ui::text_line title_line;
     ui::text_line name_line;
     ui::text_line info_line;
-    ui::text_line stats_line;
+    ui::stat_line stats_line;
     ui::matchup_rows matchups;
     ui::text_line footer;
     ui::text_line page;
@@ -178,9 +182,7 @@ int carousel_once(const carousel_config& cfg, const pick_option* options, int co
             // the type block sits just left of the (centred) line
             type_icon = ui::block_icon(si.type, 128 - ui::small_text().width(info) / 2 - 20, 100);
 
-            bn::string<64> stats;
-            append_stats(stats, o.species, o.level);
-            stats_line.set(120, 115, stats, ui::align::center);
+            show_stats(stats_line, o.species, o.level, 115);
 
             matchups.show(si.type, 8, 127);
 
@@ -654,7 +656,7 @@ void party_scene()
     bn::optional<bn::sprite_ptr> evo_icons[max_party];
     bn::optional<bn::sprite_ptr> marker;
     ui::bar bars[max_party];
-    ui::text_line stats;
+    ui::stat_line stats;
     ui::matchup_rows matchups;
 
     bn::string<48> t = "PARTY ";
@@ -730,9 +732,7 @@ void party_scene()
         {
             shown = index;
             const member& m = g_run.party[index];
-            bn::string<64> s;
-            append_stats(s, m.species, m.level);
-            stats.set(120, 121, s, ui::align::center);
+            show_stats(stats, m.species, m.level, 121);
             matchups.show(species_of(m.species).type, 8, 132);
             marker = ui::icon(ui::icon_arrow_r, card_x(index) - 12, card_y(index) + 8);
         }

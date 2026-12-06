@@ -57,6 +57,14 @@ enum class evo_status : uint8_t
 };
 
 evo_status evolve_status(const member& m, int option = 0);
+
+// The stage of the creatures enemies field at a depth (1 early, 2 mid, 3 late).
+int enemy_stage_for(int depth, node_kind kind);
+
+// How a base stat (stat: 0 HP, 1 ATK, 2 DEF, 3 SPD) compares with every species of a stage:
+// within 0.4 standard deviations of the mean is normal, past 1.0 great / poor.
+enum stat_grade_value { grade_poor, grade_weak, grade_normal, grade_good, grade_great };
+int stat_grade(int base, int stat, int tier);
 int evolve_min_level(int target_species);   // 0 = no requirement
 bool can_evolve(const member& m);           // any option ready
 
@@ -91,6 +99,10 @@ struct run_state
     // Difficulty depth of a floor of the current act's map: later acts count as deeper (see the
     // "Act difficulty step" setting). Everything that scales with progress takes a depth.
     int depth(int floor_index) const;
+
+    // The stage tier enemies are at right now (next floor): stats are graded against it, so a
+    // strong single-stage creature looks good early and falls behind as the run goes on.
+    int stat_tier() const;
 
     // enemy selection for a battle at this depth
     int pick_enemy_species(int type, int depth, node_kind kind);

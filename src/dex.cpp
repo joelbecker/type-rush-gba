@@ -259,16 +259,16 @@ public:
 
         if(caught)
         {
-            bn::string<32> a = "HP ";
-            a.append(bn::to_string<4>(si.hp));
-            a.append("   ATK ");
-            a.append(bn::to_string<4>(si.atk));
-            _stats[0].set(96, 54, a);
-            bn::string<32> b = "DEF ";
-            b.append(bn::to_string<4>(si.def));
-            b.append("   SPD ");
-            b.append(bn::to_string<4>(si.spd));
-            _stats[1].set(96, 64, b);
+            // base stats, coloured against every species of the same stage
+            int values[4] = { si.hp, si.atk, si.def, si.spd };
+            int grades[4];
+            for(int i = 0; i < 4; ++i)
+            {
+                grades[i] = stat_grade(values[i], i, si.stage);
+            }
+            _stats[0].clear();
+            _stats[1].clear();
+            _stat_line.show(values, grades, 96, 54, 2);
 
             bn::string<64> chain;
             evo_chain(chain, species);
@@ -294,6 +294,7 @@ public:
         }
         else
         {
+            _stat_line.clear();
             _stats[0].set(96, 54, seen ? "Seen in battle." : "");
             _stats[1].set(96, 64, "");
             _evo.clear();
@@ -324,6 +325,7 @@ private:
     bn::optional<bn::sprite_ptr> _type_icon;
     ui::text_line _type;
     ui::text_line _stats[2];
+    ui::stat_line _stat_line;
     ui::text_line _evo;
     ui::text_line _lore[3];
     ui::matchup_rows _matchups;
