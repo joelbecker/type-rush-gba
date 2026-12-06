@@ -79,12 +79,40 @@ void settings_save()
 
 namespace
 {
-    constexpr int max_rows = setting_count;
+    constexpr int max_rows = setting_count + 1;
 
-    // rows of the settings screen for the current mode
-    int build_rows(int* rows)
+    // pseudo rows (not settings): open the category tuning page / go back from it
+    constexpr int row_open_tuning = setting_count;
+    constexpr int row_back = setting_count + 1;
+
+    bool is_setting(int id) { return id < setting_count; }
+
+    const char* row_name(int id)
+    {
+        return id == row_open_tuning ? "Category settings" : id == row_back ? "Back" : setting_defs[id].name;
+    }
+
+    const char* row_help(int id)
+    {
+        return id == row_open_tuning ? "How the levels spread over a run (A)" :
+               id == row_back ? "Back to the main settings (A or B)" : setting_defs[id].help;
+    }
+
+    // rows of the settings screen for the current mode; tuning: the category tuning page
+    int build_rows(int* rows, bool tuning)
     {
         int n = 0;
+
+        if(tuning)
+        {
+            rows[n++] = set_power_step;
+            rows[n++] = set_power_late;
+            rows[n++] = set_pace_step;
+            rows[n++] = set_pace_late;
+            rows[n++] = row_back;
+            return n;
+        }
+
         rows[n++] = set_difficulty_mode;
 
         if(g_settings.values[set_difficulty_mode])
@@ -100,10 +128,7 @@ namespace
             rows[n++] = set_pace_level;
             rows[n++] = set_type_preview;
             rows[n++] = set_manual_raise;
-            rows[n++] = set_power_step;
-            rows[n++] = set_power_late;
-            rows[n++] = set_pace_step;
-            rows[n++] = set_pace_late;
+            rows[n++] = row_open_tuning;
         }
 
         return n;
@@ -111,6 +136,12 @@ namespace
 
     void value_text(bn::string<24>& out, int id, int value)
     {
+        if(! is_setting(id))
+        {
+            out = id == row_open_tuning ? ">" : "<";
+            return;
+        }
+
         if(id == set_difficulty_mode)
         {
             out = value ? "Custom" : "Categories";
@@ -168,7 +199,8 @@ void settings_scene()
     bn::optional<bn::sprite_ptr> marker;
 
     int rows[max_rows];
-    int row_count = build_rows(rows);
+    bool tuning = false;   // on the category tuning page
+    int row_count = build_rows(rows, tuning);
 
     auto clear_slots = [&]() {
         for(int s = 0; s < visible_rows; ++s)
@@ -182,7 +214,11 @@ void settings_scene()
     };
     clear_slots();
 
-    footer.set(120, 150, "</>: adjust  SEL: defaults  START: go", ui::align::center);
+    auto set_footer = [&]() {
+        footer.set(120, 150, tuning ? "</>: adjust  SEL: defaults  B: back" : "</>: adjust  SEL: defaults  START: go",
+                   ui::align::center);
+    };
+    set_footer();
 
     ui::wait_frames(1);
 
@@ -202,7 +238,9 @@ void settings_scene()
             dirty = true;
         }
 
-        if(dpad.dx())
+        int page_index = -1;   // where the cursor goes on a page change (-1: no change)
+
+        if(dpad.dx() && is_setting(rows[index]))
         {
             int id = rows[index];
             const setting_def& d = setting_defs[id];
@@ -217,14 +255,27 @@ void settings_scene()
         if(bn::keypad::select_pressed())
         {
             // defaults for the rows on screen in this mode (the mode itself stays)
-            for(int r = 1; r < row_count; ++r)
+            for(int r = 0; r < row_count; ++r)
             {
-                g_settings.values[rows[r]] = setting_defs[rows[r]].def;
+                if(is_setting(rows[r]) && rows[r] != set_difficulty_mode)
+                {
+                    g_settings.values[rows[r]] = setting_defs[rows[r]].def;
+                }
             }
             dirty = true;
         }
 
-        if(bn::keypad::start_pressed() || bn::keypad::a_pressed())
+        if(bn::keypad::a_pressed() && rows[index] == row_open_tuning)
+        {
+            tuning = true;
+            page_index = 0;
+        }
+        else if(tuning && (bn::keypad::b_pressed() || (bn::keypad::a_pressed() && rows[index] == row_back)))
+        {
+            tuning = false;
+            page_index = -2;   // back on the row that opened the page
+        }
+        else if(bn::keypad::start_pressed() || (bn::keypad::a_pressed() && ! tuning))
         {
             settings_apply();
             settings_save();
@@ -232,12 +283,21 @@ void settings_scene()
             return;
         }
 
-        if(rebuilt)
+        if(rebuilt || page_index != -1)
         {
-            // the mode changed: a different list of rows
-            row_count = build_rows(rows);
+            // the mode or the page changed: a different list of rows
+            row_count = build_rows(rows, tuning);
             index = 0;
+            if(page_index == -2)
+            {
+                for(int r = 0; r < row_count; ++r)
+                {
+                    if(rows[r] == row_open_tuning) index = r;
+                }
+            }
             scroll = 0;
+            set_footer();
+            dirty = true;
             clear_slots();
             for(ui::text_line& line : summary)
             {
@@ -296,11 +356,11 @@ void settings_scene()
                 int s = row % visible_rows;
                 int y = top + r * row_h;
                 int id = rows[row];
-                int value = g_settings.values[id];
+                int value = is_setting(id) ? g_settings.values[id] : 0;
 
                 if(shown_row[s] != row)
                 {
-                    names[s].set(18, y, setting_defs[id].name);
+                    names[s].set(18, y, row_name(id));
                 }
                 else if(shown_y[s] != y)
                 {
@@ -365,8 +425,8 @@ void settings_scene()
             {
                 shown_help = index;
                 int id = rows[index];
-                bn::string<64> h = setting_defs[id].help;
-                if(id != set_difficulty_mode)
+                bn::string<64> h = row_help(id);
+                if(is_setting(id) && id != set_difficulty_mode)
                 {
                     h.append("  (def ");
                     h.append(bn::to_string<8>(setting_defs[id].def));
