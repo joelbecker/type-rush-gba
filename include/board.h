@@ -132,6 +132,7 @@ public:
     // debug / test helpers
     void debug_set(int x, int y, int type);
     void debug_clear();
+    void debug_set_cursor(int x, int y) { _cursor_x = x; _cursor_y = y; }
 
 private:
     cell _cells[rows][cols];

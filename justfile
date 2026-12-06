@@ -66,6 +66,15 @@ test:
     /Library/Developer/CommandLineTools/usr/bin/clang++ -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk -std=c++20 -O1 -Wall -I include tests/test_difficulty.cpp src/difficulty.cpp src/setting_defs.cpp -o build_host/test_difficulty
     ./build_host/test_difficulty
 
+# Head-to-head balance simulation: every final form against every other with a bot player,
+# late game by default (pass options through, e.g. `just balance --type-only --seeds 40`;
+# see tools/balance_sim.cpp). Results land in logs/balance.csv.
+balance *args:
+    mkdir -p logs
+    /Library/Developer/CommandLineTools/usr/bin/clang++ -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk -std=c++20 -O2 -pthread -I include tools/balance_sim.cpp src/board.cpp src/run_state.cpp src/difficulty.cpp src/setting_defs.cpp -o logs/balance_sim
+    ./logs/balance_sim --depth 26 --seeds 10 {{args}} > logs/balance.csv
+    python3 tools/balance_report.py logs/balance.csv
+
 clean:
     make clean
     rm -rf build_host build_debug type-rush-debug.elf type-rush-debug.gba
