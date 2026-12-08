@@ -16,6 +16,10 @@ Sprites are generated in code, not drawn in an editor:
 - `tools/art_creatures.py` draws it: a body plan (`quad`, `biped`, `blob`, `floater`, `bird`,
   `bug`, `serpent`) plus feature helpers. Then it shades the result (lit top-left, dark
   bottom-right) and outlines it automatically.
+- `tools/art_custom.py` holds bespoke draw functions. A species with `plan='custom'` is drawn by
+  the function registered for its key with `@design('<key>')`, using the canvas primitives and
+  helpers (`oval`, `ring`, `blade`, `tube`, `fleece`, ...). Most redesigned lines live here; new
+  lines with a distinctive shape should too.
 - `python3 tools/gen_assets.py` writes `graphics/cr_<key>.bmp` and `include/gen_roster.h`.
 - `python3 tools/sprite_sheet.py` writes a contact sheet of the whole roster to
   `logs/sprite_sheet.png`. Add `--only key,key` to show just some lines.
@@ -27,7 +31,7 @@ Fixed constraints:
 | Canvas | 32 x 32 art pixels, doubled to a 64 x 64 sprite. Design at 32 x 32: every "pixel" you place is one art pixel. |
 | Ground line | Feet rest on y = 30. Floaters hover (the plan draws a shadow on the ground). |
 | Facing | Toward the left (the enemy side). The player's creature is the same art flipped, so nothing may depend on facing (no text, no one-sided markings that must read a certain way). |
-| Colours | At most 15 per sprite, including outline, the shades of each role, black, white and shadow. The palette roles are `body`, `belly`, `accent`, `accent2`, `black`, `white`, `mouth`; `body` and `accent` get a light and a dark shade automatically. |
+| Colours | At most 15 per sprite, including outline, the shades of each role, black, white and shadow. The palette roles are `body`, `belly`, `accent`, `accent2`, `accent3`, `black`, `white`, `mouth`; `body` and `accent` get a light and a dark shade automatically (`body_d`, `accent_l`, ... can also be drawn directly). `accent3` is an unshaded deep colour for seams, folds, pincer gaps and the like; it defaults to a dark `accent`. Pixels of one role merge into one shape: separate overlapping parts with a different role or a dark line. |
 | Frames | Two: the pose and a breathing frame (everything above the feet drops one pixel). Thin parts that float free of the body will jitter; attach them or accept it. |
 | Sizes on screen | 64 x 64 in battle; **32 x 32 on the party and VS screens** (half size). A design must read at both. |
 | Save data | Species ids are `ROSTER` indices, saved in the Puzdex. Redesigns change art only: never reorder, remove or re-key entries. New species go at the end. |
@@ -60,10 +64,13 @@ soot. Water is fins, droplet shapes, ripples and gloss. Metal is plates, rivets,
 angles. And so on (see section 3). A creature with the type colours and no type shapes is
 unfinished.
 
-### 2.4 Restraint on blobs
-A round body with a face is the easiest shape to make and the hardest to tell apart. Use the
-`blob` plan only when the roundness is the idea (Lumpo is heavy and sleepy, so it is round). At
-most one line per type may be a plain blob, and final forms should almost never be one.
+### 2.4 No new blobs without approval
+A round body with a face is the easiest shape to make and the hardest to tell apart, and the
+roster already leans on it. **Do not add a new blob design, or turn an existing design into one,
+without the project owner's explicit approval.** Existing blobs that are approved (Lumpo, the
+Puddlet line, Glimmerpuff, Wispy) stay as they are; they are not a licence for more. If a
+creature's idea keeps collapsing into a round body with a face, the idea needs more work: find
+the animal, object or myth underneath and draw that.
 
 ### 2.5 Aww and awe: how a line grows
 - **Stage 1: aww.** Big head, big eyes, short limbs, a simple outline, one signature feature
@@ -148,7 +155,37 @@ fae. Fairy creatures should feel old, a little otherworldly, and worth bowing to
   should be the most graceful and imposing creature in the line. Sparkles are seasoning, not a
   design.
 
-## 4. Checklist before committing a sprite
+## 4. Approved reference designs
+
+The project owner has approved these. Don't change them without being asked, and study them
+before designing something new:
+
+- **Omniscle and the Mindlet line**: one huge focal point (the eye) and a crown of shapes.
+- **The Champaroo line**: a real animal with a clear personality and a type prop (gloves).
+- **Wyrmlet, Drakewing and Skyrex**: a line that grows from L-shaped hatchling to winged tyrant.
+- **Boltnut, Gearhulk and Ironclad**: metal shown by plates, bolts and mass.
+- **The Puddlet line, the Embit line and Sneakat**.
+- **Glimmerpuff and Wispy**, the approved blob-like fairies and ghosts.
+
+### Redesigned lines and their ideas
+
+| Line | Idea |
+|---|---|
+| Puffkin > Pixibell > Seraphluff | A dandelion seed-sprite, then a bell-flower fae, then a six-winged seraph with a halo. |
+| Wickit > Lanternix > Pyrowisp | A living candle, then a flame caught in a lantern, then the crowned wisp king. |
+| Ashpup > Blazehound | An ash-grey sighthound pup, then a greyhound galloping with a mane of flame. |
+| Shadepup > Nightfang > Eclipsor | A big-eared wolf pup, then a prowling wolf with hackles, then a wolf that howls the moon into eclipse. |
+| Rivetpup > Bolthound > Titanhound | A scrap bulldog, then a spined guard dog, then an armoured war mastiff. |
+| Vinelet > Creepvine > Verdanaga | An S-curved vine snake, then a vine coiled up a stake, then a rearing serpent with a hood of leaves and blossoms. |
+| Sproutle > Bloomback > Thornoak | A baby sloth with a sprout, then a sloth with a garden on its back, then a standing ground sloth with branches and a nest. |
+| Drizzlet > Rainwing > Monsoar | A duckling in a rain cap, then a petrel on the waves, then a storm albatross over the clouds. |
+| Sparkfuzz > Stormwool | A static lamb, then a ram with a thundercloud fleece and lightning horns. |
+| Pebbit > Boulderon | A pebble boxer, then a knuckle-walking boulder golem. |
+| Phantorb | A ghost trapped in a crystal ball. |
+| Shellby > Krakshell | A hermit crab in a spiral shell, then a giant crab wearing a coral reef. |
+| Clinkbug | A beetle that hangs wind chimes from its hooked horn. |
+
+## 5. Checklist before committing a sprite
 
 1. The line's idea fits in one sentence and fuses a creature with its type.
 2. The black-fill test passes, and no other line has the same silhouette (check the contact
@@ -161,3 +198,4 @@ fae. Fairy creatures should feel old, a little otherworldly, and worth bowing to
    frame, nothing that only works facing one way.
 8. It looks like nothing from another game.
 9. Species keys and roster order are unchanged (save compatibility).
+10. It is not a new blob, unless the project owner approved one.
