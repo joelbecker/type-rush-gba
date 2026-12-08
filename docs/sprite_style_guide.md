@@ -67,8 +67,8 @@ unfinished.
 ### 2.4 No new blobs without approval
 A round body with a face is the easiest shape to make and the hardest to tell apart, and the
 roster already leans on it. **Do not add a new blob design, or turn an existing design into one,
-without the project owner's explicit approval.** Existing blobs that are approved (Lumpo, the
-Puddlet line, Glimmerpuff, Wispy) stay as they are; they are not a licence for more. If a
+without the project owner's explicit approval.** The existing round designs (Lumpo, the Puddlet
+line, Glimmerpuff, Wispy) stay as they are; they are not a licence for more. If a
 creature's idea keeps collapsing into a round body with a face, the idea needs more work: find
 the animal, object or myth underneath and draw that.
 
@@ -165,7 +165,7 @@ before designing something new:
 - **Wyrmlet, Drakewing and Skyrex**: a line that grows from L-shaped hatchling to winged tyrant.
 - **Boltnut, Gearhulk and Ironclad**: metal shown by plates, bolts and mass.
 - **The Puddlet line, the Embit line and Sneakat**.
-- **Glimmerpuff and Wispy**, the approved blob-like fairies and ghosts.
+- **Glimmerpuff**.
 
 ### Redesigned lines and their ideas
 
