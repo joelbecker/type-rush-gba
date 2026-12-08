@@ -62,4 +62,5 @@ const setting_def setting_defs[setting_count] = {
     { "Line traits",              1,   0,   1,  1, "Each evolution line's own trait" },
     { "Trait impact %",           100, 25, 300, 25, "Strength of every line trait" },
     { "Stat colours",             2,   0,   2,  1, "Colour-code stats by how they compare" },
+    { "B uses per",               1,   0,   1,  1, "Each creature its own, or one party pool" },
 };

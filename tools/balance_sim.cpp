@@ -1048,6 +1048,7 @@ int main(int argc, char** argv)
             sim->party[1] = { jobs[j].a, level };
             sim->ab_opt.b_mode = bmode;
             sim->ab_opt.b_limit = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
+            sim->ab_opt.b_per_member = S(set_b_uses_per) != 0;
             sim->ab_opt.traits = traits != 0;
             sim->ab_opt.impact = impact;
             sim->ab_opt.player_damage = S(set_player_damage);

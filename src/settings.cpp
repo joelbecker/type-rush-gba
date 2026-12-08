@@ -95,7 +95,8 @@ namespace
     bool is_general(int id)
     {
         return id == set_type_preview || id == set_manual_raise || id == set_convert_limit || id == set_b_power_mode ||
-               id == set_traits || id == set_trait_impact || id == set_stat_colors;
+               id == set_traits || id == set_trait_impact || id == set_stat_colors ||
+               id == set_b_uses_per;
     }
 
     const char* row_name(int id)
@@ -132,6 +133,7 @@ namespace
             rows[n++] = set_manual_raise;
             rows[n++] = set_b_power_mode;
             rows[n++] = set_convert_limit;
+            rows[n++] = set_b_uses_per;
             rows[n++] = set_traits;
             rows[n++] = set_trait_impact;
             rows[n++] = set_stat_colors;
@@ -179,6 +181,12 @@ namespace
         if(id == set_b_power_mode)
         {
             out = value == 0 ? "Off" : value == 1 ? "Convert" : "Typed";
+            return;
+        }
+
+        if(id == set_b_uses_per)
+        {
+            out = value ? "Creature" : "Party";
             return;
         }
 

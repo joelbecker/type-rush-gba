@@ -55,6 +55,7 @@ struct options
 {
     int b_mode = b_convert;
     int b_limit = 1;            // B power uses per battle, -1: no limit
+    bool b_per_member = true;   // each creature has its own uses (false: one pool for the party)
     bool traits = false;
     int impact = 100;           // trait impact %
     int player_damage = 100;    // "Your damage %"
@@ -124,8 +125,8 @@ public:
     bool gauge_frozen() const { return _freeze > 0; }
 
     // B power
-    int b_uses_left() const { return _uses; }   // -1: no limit
-    bool b_enabled() const { return _o.b_mode != b_off && _uses != 0; }
+    int b_uses_left() const { return _pool(); }   // the active creature's (or the party's) uses, -1: no limit
+    bool b_enabled() const { return _o.b_mode != b_off && _pool() != 0; }
     int b_power() const;                        // the active creature's power (power_convert in convert mode)
     bool fire_b();                              // true if it did something (a use is spent)
 
@@ -159,7 +160,7 @@ private:
     fighter _enemy;
     int* _gauge = nullptr;
     int _period = 1;
-    int _uses = 0;
+    int _uses[max_members] = {};   // per creature, or [0] for the party pool
     int _stolen = 0;
     bool _delay_next = false;
     int _foresight = 0;   // Precognition: dodges an attack when it reaches 100
@@ -182,6 +183,8 @@ private:
     bool _has(int trait_id) const { return _trait(_active) == trait_id; }
     int _eff(int value, int i) const;   // value scaled by tier and impact
     int _rand(int n);
+    int& _pool() { return _uses[_o.b_per_member ? _active : 0]; }
+    int _pool() const { return _uses[_o.b_per_member ? _active : 0]; }
     int _chart(int a, int d) const { return _o.chart ? _o.chart[a][d] : type_effectiveness[a][d]; }
     void _toast(const char* text);
     void _heal(int i, int tenths_of_percent);

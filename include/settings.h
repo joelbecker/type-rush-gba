@@ -75,6 +75,7 @@ enum setting_id : int
     set_traits,            // line traits on / off
     set_trait_impact,      // % strength of every trait
     set_stat_colors,       // stat numbers: 0 plain, 1 good ones in green, 2 good green and bad red
+    set_b_uses_per,        // B power uses: 0 one pool for the party, 1 each creature its own
     setting_count
 };
 

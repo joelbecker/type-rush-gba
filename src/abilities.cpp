@@ -191,13 +191,16 @@ void engine::begin(const options& o, pz::board* board, const fighter* party, int
     }
     _active = active;
     _rng = o.seed ? o.seed : 1;
-    _uses = o.b_mode == b_off ? 0 : o.b_limit;
+    for(int& u : _uses)
+    {
+        u = o.b_mode == b_off ? 0 : o.b_limit;
+    }
     _state[_active].been_out = true;
 
     // Capacitor: a creature that comes out brings its extra uses (once per battle)
-    if(_has(trait::capacitor) && _uses >= 0)
+    if(_has(trait::capacitor) && _pool() >= 0)
     {
-        _uses += (_tier(_active) >= 3 ? 2 : 1) * _o.impact / 100;
+        _pool() += (_tier(_active) >= 3 ? 2 : 1) * _o.impact / 100;
     }
 
     _apply_active();
@@ -257,9 +260,9 @@ void engine::switch_in(int index)
     if(! st.been_out)
     {
         st.been_out = true;
-        if(_has(trait::capacitor) && _uses >= 0)
+        if(_has(trait::capacitor) && _pool() >= 0)
         {
-            _uses += (_tier(index) >= 3 ? 2 : 1) * _o.impact / 100;
+            _pool() += (_tier(index) >= 3 ? 2 : 1) * _o.impact / 100;
         }
     }
 
@@ -699,9 +702,9 @@ bool engine::on_enemy_ko()
     if(_has(trait::light_fingers))
     {
         int cap = (3 * _o.impact + 50) / 100;
-        if(_uses >= 0 && _stolen < cap && _o.b_mode != b_off)
+        if(_pool() >= 0 && _stolen < cap && _o.b_mode != b_off)
         {
-            ++_uses;
+            ++_pool();
             ++_stolen;
             _toast("Stole a B use!");
         }
@@ -764,7 +767,7 @@ int engine::b_power() const
 
 bool engine::fire_b()
 {
-    if(_uses == 0 || _o.b_mode == b_off || ! _board)
+    if(_pool() == 0 || _o.b_mode == b_off || ! _board)
     {
         return false;
     }
@@ -772,9 +775,9 @@ bool engine::fire_b()
     int own = _p().type;
     bool done = _o.b_mode == b_convert ? _board->convert_cursor(own) > 0 : _fire(power_of_type(own), own);
 
-    if(done && _uses > 0)
+    if(done && _pool() > 0)
     {
-        --_uses;
+        --_pool();
     }
 
     return done;

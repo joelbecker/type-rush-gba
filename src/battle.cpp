@@ -440,6 +440,7 @@ void battle::_setup()
         ab::options o;
         o.b_mode = S(set_b_power_mode);
         o.b_limit = S(set_convert_limit) >= convert_unlimited ? -1 : S(set_convert_limit);
+        o.b_per_member = S(set_b_uses_per) != 0;
         o.traits = S(set_traits) != 0;
         o.impact = S(set_trait_impact);
         o.player_damage = S(set_player_damage);
