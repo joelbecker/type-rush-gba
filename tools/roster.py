@@ -232,7 +232,7 @@ LINE_TRAITS = {
     'voltick': 'capacitor', 'sparkfuzz': 'thundercloud',
     'mindlet': 'precognition', 'wispy': 'phase',
     'pebbit': 'tough_training', 'jabbit': 'flurry',
-    'shadepup': 'ambush', 'sneakat': 'light_fingers',
+    'shadepup': 'predator', 'sneakat': 'light_fingers',
     'boltnut': 'self_assembly', 'rivetpup': 'loyal_guard', 'clinkbug': 'wind_chime',
     'puffkin': 'healing_light', 'pixibell': 'mischief',
     'wyrmlet': 'storm_wings',

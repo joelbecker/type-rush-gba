@@ -204,6 +204,8 @@ private:
     int _toast_wait = 0;      // frames before the next ability message
     int _shown_converts = -2;
     ui::text_line _converts_text;
+    int _shown_boosts = -1;
+    ui::text_line _boost_text;   // the active creature's ATK/DEF boosts
     ui::creature_sprite _player_sprite;
     ui::bar _player_hp_bar;
     ui::bar _charge_bar;
@@ -260,6 +262,7 @@ private:
     void _refresh_player();
     void _refresh_party();
     void _refresh_converts();
+    void _refresh_boosts();
     void _update_abilities();
     void _level_up_active();
     void _render_board();
@@ -491,6 +494,7 @@ void battle::_setup()
     _charge_bar.create(113, 118, 6);
     _charge_bar.set_visible(false);
     _refresh_converts();
+    _refresh_boosts();
 
     _refresh_player();
     _refresh_party();
@@ -527,6 +531,41 @@ void battle::_refresh_converts()
     bn::string<8> t = "B x";
     t.append(bn::to_string<4>(left));
     _converts_text.set(236, 144, t, ui::align::right);
+}
+
+// battle stat boosts from traits (Flurry, Tailwind, ...), left of the HP numbers
+void battle::_refresh_boosts()
+{
+    int atk = _ab.atk_boost();
+    int def = _ab.def_boost();
+    int key = atk * 1000 + def;
+    if(key == _shown_boosts)
+    {
+        return;
+    }
+
+    _shown_boosts = key;
+    if(! atk && ! def)
+    {
+        _boost_text.clear();
+        return;
+    }
+
+    bn::string<24> t;
+    if(atk)
+    {
+        t.append("ATK+");
+        t.append(bn::to_string<4>(atk));
+        t.append("%");
+    }
+    if(def)
+    {
+        if(atk) t.append(" ");
+        t.append("DEF+");
+        t.append(bn::to_string<4>(def));
+        t.append("%");
+    }
+    _boost_text.set_graded(113, 120, t, grade_good);
 }
 
 void battle::_refresh_party()
@@ -1664,6 +1703,7 @@ void battle::_update_abilities()
     }
 
     _refresh_converts();
+    _refresh_boosts();
 }
 
 // Flurry's one-hit knockout: the creature out gains a level on the spot

@@ -10,7 +10,7 @@ namespace
     const char* const trait_names[trait::count] = {
         "-", "Soothing Bloom", "Overgrowth", "Victory Bloom", "Worthy Foe", "Quick Draw", "Will-o'-Wisp",
         "Downpour", "Shell Up", "Ahead of Storm", "Capacitor", "Thundercloud", "Precognition", "Phase",
-        "Tough Training", "Flurry", "Ambush", "Light Fingers", "Self-Assembly", "Loyal Guard", "Wind Chime",
+        "Tough Training", "Flurry", "Predator", "Light Fingers", "Self-Assembly", "Loyal Guard", "Wind Chime",
         "Healing Light", "Mischief", "Storm Wings", "Tailwind", "Dead Weight" };
 
     const char* const trait_descs[trait::count] = {
@@ -26,11 +26,11 @@ namespace
         "Extra damage before attacks build",
         "Extra B power uses",
         "Combos charge a lightning strike",
-        "Attacks during clears are foreseen",
+        "Dodges every 4th enemy attack",
         "Garbage may break two rows at once",
         "Clearing the foe's type: ATK up",
         "Chains raise ATK for the battle",
-        "First hit on each foe hits harder",
+        "Hits harder on foes under half HP",
         "KOs steal B uses, delay next foe",
         "Breaking garbage: ATK and DEF up",
         "Once sent out, shares overflow hits",
@@ -88,7 +88,7 @@ const char* trait_desc(int trait_id, int tier)
         {
         case trait::soothing_bloom: return "4+ combos push attacks back, heal";
         case trait::flurry: return "Chains: ATK up. One-hit KO: Lv up";
-        case trait::healing_light: return "Chains heal. Revives once a run";
+        case trait::healing_light: return "Chains heal. Auto-revives once a run";
         case trait::storm_wings: return "Narrower, slower enemy attacks";
         default: break;
         }
@@ -219,7 +219,7 @@ int engine::set_enemy(const fighter& enemy, int* gauge, int period)
 {
     _enemy = enemy;
     _gauge = gauge;
-    _ambush_ready = true;
+    _foresight = 0;
     _first_sequence = -1;
     _one_go = true;
 
@@ -352,9 +352,9 @@ int engine::attack_damage(const pz::board_event& e)
         total = (total * (100 + bonus)) / 100;
     }
 
-    if(_has(trait::ambush) && _ambush_ready)
+    if(_has(trait::predator) && _enemy.hp && *_enemy.hp * 2 < _enemy.max_hp)
     {
-        total = (total * (100 + _eff(100, _active))) / 100;
+        total = (total * (100 + _eff(60, _active))) / 100;
     }
 
     if(_overcharge > 0)
@@ -381,12 +381,6 @@ void engine::on_match(const pz::board_event& e)
 {
     const fighter& p = _p();
     member_state& st = _state[_active];
-
-    if(_ambush_ready && _has(trait::ambush))
-    {
-        _toast("Ambush!");
-    }
-    _ambush_ready = false;
 
     // one-hit knockouts: every hit on this foe came in one go (one match, or one chain)
     if(e.chain <= 1)
@@ -661,24 +655,6 @@ int engine::overflow_damage(const pz::board_event& e)
     return total < 0 ? 0 : total;
 }
 
-// blocks are being cleared (a match or a chain is under way)
-bool engine::_clearing() const
-{
-    for(int y = pz::board::hid; y < pz::board::rows; ++y)
-    {
-        for(int x = 0; x < pz::board::cols; ++x)
-        {
-            const pz::cell& c = _board->at(x, y);
-            if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::clear)
-            {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
 bool engine::on_enemy_attack(int& w, int& h)
 {
     if(_counter_ready)
@@ -695,10 +671,16 @@ bool engine::on_enemy_attack(int& w, int& h)
         return true;
     }
 
-    if(_has(trait::precognition) && _board && _clearing() && _rand(100) < _eff(50, _active))
+    // Precognition: every 4th attack (at full strength) is seen coming and dodged
+    if(_has(trait::precognition))
     {
-        _toast("Foreseen! Attack dodged");
-        return false;
+        _foresight += _eff(25, _active);
+        if(_foresight >= 100)
+        {
+            _foresight -= 100;
+            _toast("Foreseen! Attack dodged");
+            return false;
+        }
     }
 
     if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(40, _active))

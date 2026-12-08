@@ -75,7 +75,7 @@ namespace trait
         phase,
         tough_training,
         flurry,
-        ambush,
+        predator,
         light_fingers,
         self_assembly,
         loyal_guard,

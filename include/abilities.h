@@ -132,6 +132,10 @@ public:
     // ability damage dealt straight to the enemy since the last call (thundercloud, counter)
     int take_bonus_damage() { int d = _bonus_damage; _bonus_damage = 0; return d; }
 
+    // the active creature's battle stat boosts, in percent (for the battle HUD)
+    int atk_boost() const { return _state[_active].atk_pct; }
+    int def_boost() const { return _state[_active].def_pct; }
+
     // short messages for the battle to show (static strings)
     const char* pop_toast();
 
@@ -158,7 +162,7 @@ private:
     int _uses = 0;
     int _stolen = 0;
     bool _delay_next = false;
-    bool _ambush_ready = false;
+    int _foresight = 0;   // Precognition: dodges an attack when it reaches 100
     int _overcharge = 0;
     int _freeze = 0;
     bool _counter_ready = false;
@@ -182,7 +186,6 @@ private:
     void _toast(const char* text);
     void _heal(int i, int tenths_of_percent);
     void _apply_active();
-    bool _clearing() const;
     int _raw_damage(const pz::board_event& e, int atk_pct) const;
     int _blocks_damage(int blocks) const;
     bool _fire(int power_id, int own);
