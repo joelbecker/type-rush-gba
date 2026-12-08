@@ -1,0 +1,163 @@
+# Puzmon sprite style guide
+
+How creature ("mon") sprites should look, and how to check one before it ships. It applies to
+new creatures and to redesigns of existing ones.
+
+The short version: **every evolution line is one strong idea, told through its silhouette.** A
+recolour of another creature's shape is never a design. Balance the "aww" with the "awe": first
+stages can be cute, final forms should make the player a little impressed, or a little afraid.
+
+## 1. The canvas and how sprites are made
+
+Sprites are generated in code, not drawn in an editor:
+
+- `tools/roster.py` describes each species: name, type, body `plan`, `size`, feature flags `f`
+  and its colours.
+- `tools/art_creatures.py` draws it: a body plan (`quad`, `biped`, `blob`, `floater`, `bird`,
+  `bug`, `serpent`) plus feature helpers. Then it shades the result (lit top-left, dark
+  bottom-right) and outlines it automatically.
+- `python3 tools/gen_assets.py` writes `graphics/cr_<key>.bmp` and `include/gen_roster.h`.
+- `python3 tools/sprite_sheet.py` writes a contact sheet of the whole roster to
+  `logs/sprite_sheet.png`. Add `--only key,key` to show just some lines.
+
+Fixed constraints:
+
+| | |
+|---|---|
+| Canvas | 32 x 32 art pixels, doubled to a 64 x 64 sprite. Design at 32 x 32: every "pixel" you place is one art pixel. |
+| Ground line | Feet rest on y = 30. Floaters hover (the plan draws a shadow on the ground). |
+| Facing | Toward the left (the enemy side). The player's creature is the same art flipped, so nothing may depend on facing (no text, no one-sided markings that must read a certain way). |
+| Colours | At most 15 per sprite, including outline, the shades of each role, black, white and shadow. The palette roles are `body`, `belly`, `accent`, `accent2`, `black`, `white`, `mouth`; `body` and `accent` get a light and a dark shade automatically. |
+| Frames | Two: the pose and a breathing frame (everything above the feet drops one pixel). Thin parts that float free of the body will jitter; attach them or accept it. |
+| Sizes on screen | 64 x 64 in battle; **32 x 32 on the party and VS screens** (half size). A design must read at both. |
+| Save data | Species ids are `ROSTER` indices, saved in the Puzdex. Redesigns change art only: never reorder, remove or re-key entries. New species go at the end. |
+
+**Body plans are a starting point, not a template.** The plans exist so a simple creature takes
+ten lines of data. When a concept needs a shape a plan cannot make, write the shape: add a
+feature, give the plan a variant, or write a draw function for that one line. A wrong shape
+with the right colours is the failure this guide exists to stop.
+
+## 2. Principles
+
+### 2.1 One idea per line, carried by the silhouette
+Before drawing, write the line's idea as one sentence that fuses a creature with its type, such
+as *"a lantern whose flame is alive"*, *"a ram whose fleece is a thundercloud"* or *"a seraph
+made of light and wings"*. "An orange ghost", "a blue blob with spikes" or "a dog, but metal"
+are not ideas: they are colours on a shape.
+
+Then make the idea visible in the outline alone. **Black-fill test:** fill the sprite with one
+colour. You should still be able to tell what it is, and tell it apart from every other line.
+
+### 2.2 No recolours, no shared silhouettes
+Two lines must never share a silhouette, even across types. A palette swap of another line, or
+of another stage in another line, does not count as a new design. When two lines use the same
+plan, they must differ in posture, proportions and a large feature (wings, a shell, a mane, a
+lantern cage, a coil), not in colour or one small flag.
+
+### 2.3 Type through shape, not only colour
+Colour is the last place a type shows, not the first. Fire is flame tongues, embers, wicks and
+soot. Water is fins, droplet shapes, ripples and gloss. Metal is plates, rivets, seams and hard
+angles. And so on (see section 3). A creature with the type colours and no type shapes is
+unfinished.
+
+### 2.4 Restraint on blobs
+A round body with a face is the easiest shape to make and the hardest to tell apart. Use the
+`blob` plan only when the roundness is the idea (Lumpo is heavy and sleepy, so it is round). At
+most one line per type may be a plain blob, and final forms should almost never be one.
+
+### 2.5 Aww and awe: how a line grows
+- **Stage 1: aww.** Big head, big eyes, short limbs, a simple outline, one signature feature
+  in its smallest form (a bud, a spark, a single wing). Approachable, a little silly.
+- **Stage 2: personality.** Proportions stretch (longer limbs, smaller head relative to the
+  body). The signature feature grows and a second feature arrives. This is the awkward,
+  confident teenager.
+- **Stage 3: awe.** A new posture or silhouette, not just a bigger stage 2. The signature
+  feature becomes the dominant shape (a full mane of fire, six wings, a crown, a cloud of
+  storm). Smaller eyes relative to the head, a calm or fierce expression, symmetry or a
+  dramatic pose. Fills more of the canvas (roughly 26–30 pixels tall or wide).
+- **Single-stage creatures** are complete designs, pitched at stage 2 or 3. They are not
+  unevolved stubs.
+
+Every stage must still be visibly the same line: keep the signature feature, the main colours
+and the face shape consistent as everything else grows.
+
+### 2.6 A focal point
+Each design has one place the eye goes first, usually the face or the signature feature, marked
+by the highest contrast and the `accent2` colour: a gem, a glowing eye, a flame core, a golden
+belt. Omniscle's single eye in a dark body ringed with gold, and Champaroo's red gloves, headband
+and gold belt, are the model: clear, specific, memorable.
+
+### 2.7 Pose and personality
+A creature should be doing something that tells you who it is: Champaroo punching the air,
+a hound mid-stride, a lantern swinging from its own handle. Front-facing and standing still is
+fine for stage 1 and for regal final forms; most others benefit from a tilt, a raised limb or a
+lean. Props are welcome when they are part of the idea (a belt, a stolen trinket, a candle
+stub).
+
+### 2.8 Faces
+- Eyes on the upper half of the head; the default two-pixel eyes for small creatures, three
+  for large ones.
+- Expression follows the stage: open and curious early, determined or serene late.
+- Not every creature needs a face front and centre. A seraph's face can be a small glow within
+  its wings, and a lantern's eyes can sit inside its flame. A missing or hidden face is often
+  where the awe comes from.
+
+### 2.9 Colour
+- One main hue (`body`), one contrasting `accent` and one bright `accent2` for the focal
+  point. The automatic shades do the rest.
+- Readable on the dark battle backdrop: avoid outlines that vanish against navy (very dark
+  blues and purples need a lighter rim or accent).
+- Lines of the same type should not all share one hue. Two fire lines can be ember-red and
+  wax-cream-with-gold.
+- Pastels are allowed, but pair them with a deep or metallic accent so the design has weight.
+
+### 2.10 Original designs only
+Draw on animals, objects, folklore and mythology, never on another game's creatures. A
+"celestial stag", a "winged horse" or a "knight hound" are fair game. A sprite that reads as a
+specific existing monster from another series is not. If a design reminds a reviewer of a
+well-known creature, change its silhouette until it doesn't.
+
+## 3. Type design language
+
+| Type | Shapes and motifs | Mood |
+|---|---|---|
+| Grass | Leaves, buds, bark, roots, vines, moss, flowers that open as the line evolves | Patient, growing, ancient |
+| Fire | Flame tongues, embers, wax and wicks, soot, glowing cores, heat shimmer | Restless, proud |
+| Water | Fins, droplets, gloss highlights, ripples, shells, webbed feet, rain | Fluid, playful to mighty |
+| Lightning | Zigzags, sparks, coils, insulators, storm clouds, bristling fur | Jittery, explosive |
+| Psychic | Eyes, orbs, halos of sparkles, floating parts, symmetry, tendrils | Uncanny, knowing |
+| Fighting | Fists, wraps, belts, headbands, stances, muscle, scars | Disciplined, bold |
+| Darkness | Masks, crescents, long shadows, glinting eyes, sharp tails, smoke | Sly, nocturnal |
+| Metal | Plates, rivets, seams, gears, bolts, visors, hard angles, chrome highlights | Sturdy, loyal, mechanical |
+| Fairy | See below | Mystical, gracious |
+| Dragon | Horns, crests, scales, wings with membranes, long necks and tails, gems | Ancient, imperious |
+| Colorless | Everyday animals pushed to an extreme: wind, sleep, song, sheer size | Grounded, characterful |
+
+### Fairy: from puffballs to myth
+Fairy is the type that drifted furthest into "cute pink blob". Its direction is **mystical and
+mythological: the fae, the celestial, the sacred animal.** Think of seraphim and their many
+wings, sacred stags crowned with antlers, winged horses, knightly beasts, wisps and bell-flower
+fae. Fairy creatures should feel old, a little otherworldly, and worth bowing to.
+
+- **Shapes:** wings in pairs or tiers, halos and rings, antlers and long horns, flowing manes
+  and tails, robes or mantles of fur or petal, crowns, bells, stars, crescents.
+- **Postures:** upright, symmetrical, poised; hovering above the ground; heraldic profiles.
+- **Colours:** white, ivory and pale gold with one deep accent (rose, violet, teal or night
+  blue) so they don't wash out. Avoid all-pink.
+- **Aww and awe:** a fairy stage 1 can be a tiny sprite or a seed of light, but its final form
+  should be the most graceful and imposing creature in the line. Sparkles are seasoning, not a
+  design.
+
+## 4. Checklist before committing a sprite
+
+1. The line's idea fits in one sentence and fuses a creature with its type.
+2. The black-fill test passes, and no other line has the same silhouette (check the contact
+   sheet: `python3 tools/sprite_sheet.py`).
+3. It reads at half size (the small copy on the contact sheet).
+4. The type shows through shapes, not only colour.
+5. The stages grow as in 2.5, and stage 3 has a new silhouette, not a bigger stage 2.
+6. One focal point, marked with `accent2` and the highest contrast.
+7. At most 15 colours (`gen_assets.py` asserts this), nothing important lost in the breathing
+   frame, nothing that only works facing one way.
+8. It looks like nothing from another game.
+9. Species keys and roster order are unchanged (save compatibility).
