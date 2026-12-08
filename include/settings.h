@@ -74,6 +74,7 @@ enum setting_id : int
     set_b_power_mode,      // 0 off, 1 convert (aimed, the original), 2 typed (one power per type)
     set_traits,            // line traits on / off
     set_trait_impact,      // % strength of every trait
+    set_stat_colors,       // stat numbers: 0 plain, 1 good ones in green, 2 good green and bad red
     setting_count
 };
 

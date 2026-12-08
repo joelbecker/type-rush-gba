@@ -13,6 +13,7 @@
 #include "abilities.h"
 #include "game_types.h"
 #include "gen_roster.h"
+#include "run_state.h"
 #include "settings.h"
 #include "gen_sprites.h"
 
@@ -125,7 +126,14 @@ void stat_line::show(const int* values, const int* grades, int x, int y, int col
 
         _parts[i * 2].set(cx, cy, labels[i]);
         cx += gen.width(labels[i]);
-        _parts[i * 2 + 1].set_graded(cx, cy, numbers[i], grades[i]);
+        // the "Stat colours" setting: none, good ones only, or good and bad
+        int grade = grades[i];
+        int mode = S(set_stat_colors);
+        if(mode == 0 || (mode == 1 && grade < grade_normal))
+        {
+            grade = grade_normal;
+        }
+        _parts[i * 2 + 1].set_graded(cx, cy, numbers[i], grade);
         cx += gen.width(numbers[i]) + gap_w;
     }
 }

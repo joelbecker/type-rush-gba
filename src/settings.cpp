@@ -95,7 +95,7 @@ namespace
     bool is_general(int id)
     {
         return id == set_type_preview || id == set_manual_raise || id == set_convert_limit || id == set_b_power_mode ||
-               id == set_traits || id == set_trait_impact;
+               id == set_traits || id == set_trait_impact || id == set_stat_colors;
     }
 
     const char* row_name(int id)
@@ -107,7 +107,7 @@ namespace
     const char* row_help(int id)
     {
         return id == row_open_tuning ? "How the levels spread over a run (A)" :
-               id == row_open_general ? "Preview, raise, B power, traits (A)" :
+               id == row_open_general ? "Preview, B power, traits, colours (A)" :
                id == row_back ? "Back to the main settings (A or B)" : setting_defs[id].help;
     }
 
@@ -134,6 +134,7 @@ namespace
             rows[n++] = set_convert_limit;
             rows[n++] = set_traits;
             rows[n++] = set_trait_impact;
+            rows[n++] = set_stat_colors;
             rows[n++] = row_back;
             return n;
         }
@@ -178,6 +179,12 @@ namespace
         if(id == set_b_power_mode)
         {
             out = value == 0 ? "Off" : value == 1 ? "Convert" : "Typed";
+            return;
+        }
+
+        if(id == set_stat_colors)
+        {
+            out = value == 0 ? "None" : value == 1 ? "Good" : "Good/Bad";
             return;
         }
 
