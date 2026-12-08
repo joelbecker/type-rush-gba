@@ -154,7 +154,7 @@ fae. Fairy creatures should feel old, a little otherworldly, and worth bowing to
 - **Aww and awe:** a fairy stage 1 can be a tiny sprite or a seed of light, but its final form
   should be the most graceful and imposing creature in the line. Sparkles are seasoning, not a
   design.
-- **Type symbol:** a four-point magic sparkle with a small twinkle beside it. It bridges the two
+- **Type symbol:** a cluster of three four-point magic sparkles. It bridges the two
   sides of the type: cute enough for a puffball, mystical enough for a seraph.
 
 ## 4. Approved reference designs
