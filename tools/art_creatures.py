@@ -459,7 +459,11 @@ PLANS = {'quad': quad, 'biped': biped, 'blob': blob, 'floater': floater,
 def render(spec):
     """Return list of frames; each frame 32x32 grid of roles (after outline/shade)."""
     c = Canvas()
-    PLANS[spec['plan']](c, spec['size'], spec.get('f', {}))
+    if spec['plan'] == 'custom':
+        from art_custom import CUSTOM   # one hand-written draw function per species
+        CUSTOM[spec['key']](c, spec.get('f', {}))
+    else:
+        PLANS[spec['plan']](c, spec['size'], spec.get('f', {}))
     base = c.px
     frames = [base, _squash(base)]
     return [_finish(fr) for fr in frames]
@@ -524,5 +528,6 @@ def palette_for(spec, type_colors):
         'white': (248, 248, 248),
         'mouth': (200, 60, 80),
         'shadow': (0, 0, 0),
+        'accent3': spec.get('accent3', lerp(accent, (0, 0, 0), 0.45)),   # a deep extra colour (no shades)
     }
     return pal
