@@ -212,8 +212,8 @@ namespace
 
         if(id == set_power_level || id == set_pace_level)
         {
-            out.append(" ");
-            out.append(id == set_power_level ? power_level_name(value) : pace_level_name(value));
+            out.append(" / ");
+            out.append(bn::to_string<4>(difficulty_levels));   // numbers, not names: the player calibrates
             return;
         }
 

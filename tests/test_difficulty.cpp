@@ -36,9 +36,9 @@ int main()
             stored[set_pace_level] = level;
             difficulty_apply(stored, g_effective);
             int p = difficulty_power(), q = difficulty_pace();
-            printf("  %d %-7s power %3d.%d  hp %3d lv/10 %2d act %2d | %-7s pace %3d.%d  rise %2d +1/%dfl atk %3d -%d/fl grace %d max %d\n",
-                   level, power_level_name(level), p / 10, p % 10, S(set_enemy_hp), S(set_enemy_level), S(set_act_floor_step),
-                   pace_level_name(level), q / 10, q % 10, S(set_rise_base), S(set_rise_per_floor), S(set_attack_delay),
+            printf("  %d power %3d.%d  hp %3d lv/10 %2d act %2d | pace %3d.%d  rise %2d +1/%dfl atk %3d -%d/fl grace %d max %d\n",
+                   level, p / 10, p % 10, S(set_enemy_hp), S(set_enemy_level), S(set_act_floor_step),
+                   q / 10, q % 10, S(set_rise_base), S(set_rise_per_floor), S(set_attack_delay),
                    S(set_attack_per_floor), S(set_grace), S(set_rise_max));
             CHECK(p > prev_power);
             CHECK(q > prev_pace);

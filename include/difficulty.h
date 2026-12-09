@@ -17,8 +17,6 @@
 void difficulty_apply(const int* stored, int* out);
 
 constexpr int difficulty_levels = 7;
-const char* power_level_name(int level);   // 1..7
-const char* pace_level_name(int level);
 
 // Ratings of the effective settings, in tenths. The defaults rate 10.0; roughly doubling the
 // challenge adds 10, halving it takes off 5.

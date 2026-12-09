@@ -79,21 +79,6 @@ namespace
                (id >= set_power_level && id <= set_pace_late);
     }
 
-    const char* const power_names[difficulty_levels] = {
-        "Gentle", "Easy", "Mild", "Normal", "Tough", "Hard", "Brutal" };
-    const char* const pace_names[difficulty_levels] = {
-        "Crawl", "Slow", "Relaxed", "Normal", "Brisk", "Fast", "Frantic" };
-
-}
-
-const char* power_level_name(int level)
-{
-    return power_names[level < 1 ? 0 : level > difficulty_levels ? difficulty_levels - 1 : level - 1];
-}
-
-const char* pace_level_name(int level)
-{
-    return pace_names[level < 1 ? 0 : level > difficulty_levels ? difficulty_levels - 1 : level - 1];
 }
 
 void difficulty_apply(const int* stored, int* out)
