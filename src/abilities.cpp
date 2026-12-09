@@ -11,7 +11,8 @@ namespace
         "-", "Soothing Bloom", "Overgrowth", "Victory Bloom", "Worthy Foe", "Quick Draw", "Will-o'-Wisp",
         "Downpour", "Shell Up", "Ahead of Storm", "Capacitor", "Thundercloud", "Precognition", "Phase",
         "Tough Training", "Flurry", "Predator", "Light Fingers", "Self-Assembly", "Loyal Guard", "Wind Chime",
-        "Healing Light", "Mischief", "Storm Wings", "Tailwind", "Dead Weight" };
+        "Healing Light", "Mischief", "Storm Wings", "Tailwind", "Dead Weight",
+        "Bloom Blades", "Digest", "Tempered", "Ember Dust", "Riptide", "Regenerate", "Lightning Rod", "Live Wire", "Tortoise Time", "Mirror Mind", "Counter Stance", "Stand Firm", "Scavenge", "Masquerade", "Petrify", "Heavy Lift", "Iron Quills", "Ascend", "Moonlit Grace", "Hoard", "Bastion", "Meteor", "Good Company", "Chromeoflage" };
 
     const char* const trait_descs[trait::count] = {
         "",
@@ -39,7 +40,31 @@ namespace
         "Resisted blocks hit harder",
         "Enemy garbage comes narrower",
         "Each switch-in raises ATK",
-        "Softer overflows, survives a lethal" };
+        "Softer overflows, survives a lethal",
+        "Matches of 5+ blocks deal +30%",
+        "Breaking garbage heals it",
+        "Overflows it takes raise its ATK",
+        "Switching out: next match +50%",
+        "Switching in pushes attacks back",
+        "Slowly recovers HP in battle",
+        "Every 3rd enemy attack: +1 B use",
+        "Matches near the top deal +50%",
+        "Enemy attacks come 10% slower",
+        "Foe's own type is super effective",
+        "After an overflow: next match +50%",
+        "Above 75% HP: overflows halved",
+        "Breaking garbage earns B uses",
+        "The foe's own type is resisted",
+        "x3+ chains freeze enemy attacks",
+        "Breaking garbage hits the foe",
+        "Overflows also hurt the foe",
+        "Heals on switch-in, shield at first",
+        "Chains heal the whole party",
+        "Unspent B uses: ATK up for the run",
+        "Overflows it takes raise its DEF",
+        "Once a battle, a x3 chain: meteor!",
+        "Heals the bench while it's out",
+        "Nothing is super effective on it" };
 
     const char* const power_names[power_count] = {
         "Graft", "Scorch", "Tide", "Overcharge", "Foresight", "Counter", "Shadow Steal", "Bulwark", "Charm",
@@ -90,6 +115,7 @@ const char* trait_desc(int trait_id, int tier)
         case trait::flurry: return "Chains: ATK up. One-hit KO: Lv up";
         case trait::healing_light: return "Chains heal. Auto-revives once a run";
         case trait::storm_wings: return "Narrower, slower enemy attacks";
+        case trait::chromeoflage: return "No weakness; 1st type cleared: super";
         default: break;
         }
     }
@@ -196,6 +222,16 @@ void engine::begin(const options& o, pz::board* board, const fighter* party, int
         u = o.b_mode == b_off ? 0 : o.b_limit;
     }
     _state[_active].been_out = true;
+    for(int i = 0; i < _count; ++i)
+    {
+        _state[i].hoard = party[i].hoard;
+    }
+
+    // Ascend: the first time it comes out in a battle, overflows can't hurt it for a while
+    if(_has(trait::ascend))
+    {
+        _ascend_timer = _eff(300, _active);
+    }
 
     // Capacitor: a creature that comes out brings its extra uses (once per battle)
     if(_has(trait::capacitor) && _pool() >= 0)
@@ -223,6 +259,7 @@ int engine::set_enemy(const fighter& enemy, int* gauge, int period)
     _enemy = enemy;
     _gauge = gauge;
     _foresight = 0;
+    _reset_dynamic();
     _first_sequence = -1;
     _one_go = true;
 
@@ -254,8 +291,17 @@ void engine::set_member(int index, const fighter& f)
 
 void engine::switch_in(int index)
 {
+    // Ember Dust: the creature leaving powers up the next match
+    if(_trait(_active) == trait::ember_dust)
+    {
+        _ember_bonus = _eff(50, _active);
+        _toast("Ember Dust!");
+    }
+
     _active = index;
     member_state& st = _state[index];
+    _stance = false;
+    _reset_dynamic();
 
     if(! st.been_out)
     {
@@ -264,6 +310,24 @@ void engine::switch_in(int index)
         {
             _pool() += (_tier(index) >= 3 ? 2 : 1) * _o.impact / 100;
         }
+        if(_has(trait::ascend))
+        {
+            _ascend_timer = _eff(300, index);
+        }
+    }
+
+    if(_has(trait::ascend))
+    {
+        _heal(index, _eff(50, index));
+        _toast("Ascend!");
+    }
+
+    // Riptide: the wave it rides in on pushes the enemy's attack back (never below the push itself)
+    if(_has(trait::riptide) && _gauge)
+    {
+        int push = (_period * _eff(25, index)) / 100;
+        *_gauge = *_gauge - push < -push ? -push : *_gauge - push;
+        _toast("Riptide!");
     }
 
     if(_has(trait::tailwind))
@@ -296,7 +360,7 @@ int engine::switch_need(int base) const
 int engine::_raw_damage(const pz::board_event& e, int atk_pct) const
 {
     const fighter& p = _p();
-    int atk = (p.atk * (100 + atk_pct)) / 100;
+    int atk = (p.atk * (100 + atk_pct + _state[_active].hoard)) / 100;
     int def = _enemy.def > 0 ? _enemy.def : 1;
     int lf = level_factor(p.level);
     int mischief = _has(trait::mischief) ? _eff(100, _active) : 0;
@@ -310,7 +374,7 @@ int engine::_raw_damage(const pz::board_event& e, int atk_pct) const
             continue;
         }
 
-        int eff = _chart(t, _enemy.type);
+        int eff = attack_eff(t);
         if(eff < 100 && mischief)
         {
             eff += ((100 - eff) * mischief) / 100;
@@ -349,6 +413,10 @@ int engine::attack_damage(const pz::board_event& e)
     if(_has(trait::worthy_foe) && _o.elite_or_boss) bonus += _eff(25, _active);
     if(_has(trait::ahead_of_storm) && _gauge && *_gauge * 2 < _period) bonus += _eff(30, _active);
     if(_has(trait::quick_draw) && st.quick_timer > 0) bonus += _eff(20, _active);
+    if(_has(trait::bloom_blades) && e.total >= 5) bonus += _eff(30, _active);
+    if(_has(trait::live_wire) && _near_top()) bonus += _eff(50, _active);
+    if(_has(trait::counter_stance) && _stance) bonus += _eff(50, _active);
+    bonus += _ember_bonus;
 
     if(bonus)
     {
@@ -402,6 +470,35 @@ void engine::on_match(const pz::board_event& e)
     if(! _o.traits)
     {
         return;
+    }
+
+    if(_ember_bonus || _stance)
+    {
+        _ember_bonus = 0;
+        _stance = false;
+    }
+
+    // Chromeoflage (final form): the first type it clears against this foe becomes super effective
+    if(_has(trait::chromeoflage) && _tier(_active) >= 3 && _dyn_type < 0)
+    {
+        int best = -1;
+        for(int t = 0; t < ptype::count; ++t)
+        {
+            if(e.counts[t] && (best < 0 || e.counts[t] > e.counts[best]))
+            {
+                best = t;
+            }
+        }
+        if(best >= 0)
+        {
+            static const char* const names[ptype::count] = {
+                "Chromeoflage: Grass!", "Chromeoflage: Fire!", "Chromeoflage: Water!", "Chromeoflage: Lightning!",
+                "Chromeoflage: Psychic!", "Chromeoflage: Fighting!", "Chromeoflage: Darkness!", "Chromeoflage: Metal!",
+                "Chromeoflage: Fairy!", "Chromeoflage: Dragon!", "Chromeoflage: Colorless!" };
+            _dyn_type = best;
+            ++_matchup_version;
+            _toast(names[best]);
+        }
     }
 
     int own = e.counts[p.type];
@@ -522,6 +619,32 @@ void engine::on_chain_end(int chain)
 
     member_state& st = _state[_active];
 
+    // Moonlit Grace: each step of the chain heals the whole party a little more (1%, 2%, 3%, ...)
+    if(_has(trait::moonlit_grace))
+    {
+        int tenths = (_eff(10, _active) * (chain - 1) * chain) / 2;
+        for(int i = 0; i < _count; ++i)
+        {
+            _heal(i, tenths);
+        }
+        _toast("Moonlit Grace");
+    }
+
+    if(_has(trait::petrify) && chain >= 3)
+    {
+        int frames = _eff(180, _active);
+        if(_freeze < frames) _freeze = frames;
+        _toast("Petrify! Attacks frozen");
+    }
+
+    if(_has(trait::meteor) && chain >= 3 && ! _meteor_used)
+    {
+        _meteor_used = true;
+        _bonus_damage += _blocks_damage(_eff(20, _active));
+        _one_go = false;
+        _toast("METEOR!");
+    }
+
     if(_has(trait::flurry))
     {
         int cap = _eff(60, _active);
@@ -540,8 +663,25 @@ void engine::on_chain_end(int chain)
     }
 }
 
-void engine::on_garbage_break()
+void engine::on_garbage_break(int cells)
 {
+    if(_has(trait::digest))
+    {
+        _heal(_active, _eff(20, _active));
+    }
+
+    if(_has(trait::heavy_lift))
+    {
+        int blocks = (cells * _eff(50, _active)) / 100;
+        _bonus_damage += _blocks_damage(blocks < 1 ? 1 : blocks);
+        _one_go = false;
+    }
+
+    if(_has(trait::scavenge))
+    {
+        _earn_use(_scavenge, _eff(25, _active), "Scavenge! +1 B use");
+    }
+
     if(_has(trait::self_assembly))
     {
         member_state& st = _state[_active];
@@ -576,13 +716,13 @@ int engine::overflow_preview(const pz::board_event& e) const
         }
 
         int d = (lf * 25 * n * atk * 100) / (def * 50);
-        total += (d * _chart(t, p.type)) / 100;
+        total += (d * defend_eff(t)) / 100;
     }
 
     if(e.garbage)
     {
         int d = (lf * 25 * e.garbage * atk * 100) / (def * 50);
-        d = (d * _chart(_enemy.type, p.type)) / 100;
+        d = (d * defend_eff(_enemy.type)) / 100;
         total += (d * 3) / 2;
     }
 
@@ -616,6 +756,18 @@ int engine::overflow_damage(const pz::board_event& e)
         return total;
     }
 
+    if(_has(trait::ascend) && _ascend_timer > 0)
+    {
+        _toast("Ascend shield!");
+        return 0;
+    }
+
+    if(_has(trait::stand_firm) && p.hp && *p.hp * 4 > p.max_hp * 3)
+    {
+        total -= (total * _eff(50, _active)) / 100;
+        _toast("Stand Firm!");
+    }
+
     if(_has(trait::shell_up) && ! st.shell_used)
     {
         st.shell_used = true;
@@ -646,6 +798,42 @@ int engine::overflow_damage(const pz::board_event& e)
     if(_has(trait::wind_chime))
     {
         total -= (total * _eff(30, _active)) / 100;   // its chime gives warning: softer overflows
+    }
+
+    // traits that answer a hit
+    if(_has(trait::tempered))
+    {
+        int cap = _eff(60, _active);
+        if(st.atk_pct < cap)
+        {
+            st.atk_pct += _eff(15, _active);
+            if(st.atk_pct > cap) st.atk_pct = cap;
+            _toast("Tempered! ATK up");
+        }
+    }
+
+    if(_has(trait::bastion))
+    {
+        int cap = _eff(60, _active);
+        if(st.def_pct < cap)
+        {
+            st.def_pct += _eff(15, _active);
+            if(st.def_pct > cap) st.def_pct = cap;
+            _toast("Bastion! DEF up");
+        }
+    }
+
+    if(_has(trait::counter_stance))
+    {
+        _stance = true;
+        _toast("Counter Stance!");
+    }
+
+    if(_has(trait::iron_quills))
+    {
+        _bonus_damage += _blocks_damage(_eff(8, _active) > 0 ? _eff(8, _active) : 1);
+        _one_go = false;
+        _toast("Iron Quills!");
     }
 
     if(_has(trait::dead_weight) && ! st.dead_weight_used && p.hp && total >= *p.hp && *p.hp > 1)
@@ -684,6 +872,11 @@ bool engine::on_enemy_attack(int& w, int& h)
             _toast("Foreseen! Attack dodged");
             return false;
         }
+    }
+
+    if(_has(trait::lightning_rod))
+    {
+        _earn_use(_rod, _eff(34, _active), "Lightning Rod! +1 B use");
     }
 
     if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(40, _active))
@@ -753,6 +946,153 @@ void engine::update()
     {
         if(_state[i].quick_timer > 0) --_state[i].quick_timer;
     }
+
+    if(_ascend_timer > 0) --_ascend_timer;
+
+    if(! _o.traits)
+    {
+        return;
+    }
+
+    // Regenerate: 1% every 3 seconds (at full strength)
+    if(_has(trait::regenerate) && ++_regen_timer >= 180)
+    {
+        _regen_timer = 0;
+        _heal(_active, _eff(10, _active));
+    }
+
+    // Good Company: the bench heals 1% every 3 seconds
+    if(_has(trait::good_company) && ++_company_timer >= 180)
+    {
+        _company_timer = 0;
+        for(int i = 0; i < _count; ++i)
+        {
+            if(i != _active)
+            {
+                _heal(i, _eff(10, _active));
+            }
+        }
+    }
+
+    // Tortoise Time: the enemy's attack gauge fills 10% slower
+    if(_has(trait::tortoise_time) && _gauge && _freeze == 0)
+    {
+        _slow += _eff(10, _active);
+        if(_slow >= 110)
+        {
+            _slow -= 110;
+            --*_gauge;
+        }
+    }
+}
+
+// the top three rows of the stack hold blocks (Live Wire)
+bool engine::_near_top() const
+{
+    return _board && _board->stack_height() >= pz::board::vis - 2;
+}
+
+// Chromeoflage's chosen type ends (a new foe, or a switch)
+void engine::_reset_dynamic()
+{
+    if(_dyn_type >= 0)
+    {
+        _dyn_type = -1;
+        ++_matchup_version;
+    }
+}
+
+// Lightning Rod, Scavenge: a meter that earns a B use when it fills (two a battle at most)
+void engine::_earn_use(int& meter, int step, const char* text)
+{
+    if(_o.b_mode == b_off || _pool() < 0 || step <= 0)
+    {
+        return;
+    }
+
+    meter += step;
+    if(meter >= 100)
+    {
+        meter -= 100;
+        int cap = (2 * _o.impact + 50) / 100;
+        if(_earned < cap)
+        {
+            ++_earned;
+            ++_pool();
+            _toast(text);
+        }
+    }
+}
+
+int engine::attack_eff(int t) const
+{
+    int e = _chart(t, _enemy.type);
+    if(! _o.traits)
+    {
+        return e;
+    }
+
+    // Mirror Mind: the foe's own type turns on it (150 / 175 / 200 by stage)
+    if(_has(trait::mirror_mind) && t == _enemy.type)
+    {
+        int m = 100 + _eff(100, _active);
+        if(e < m) e = m;
+    }
+
+    if(_has(trait::chromeoflage) && t == _dyn_type && e < 200)
+    {
+        e = 200;
+    }
+
+    return e;
+}
+
+int engine::defend_eff(int t) const
+{
+    int e = _chart(t, _p().type);
+    if(! _o.traits)
+    {
+        return e;
+    }
+
+    // Chromeoflage: no weakness
+    if(_has(trait::chromeoflage) && e > 100)
+    {
+        e = 100;
+    }
+
+    // Masquerade: wearing the foe's own face, its type is resisted (75 / 62 / 50 by stage)
+    if(_has(trait::masquerade) && t == _enemy.type)
+    {
+        int m = 100 - _eff(50, _active);
+        if(e > m) e = m;
+    }
+
+    return e;
+}
+
+int engine::hoard_gain(int i) const
+{
+    if(i < 0 || i >= _count || _trait(i) != trait::hoard || ! _state[i].been_out)
+    {
+        return 0;
+    }
+
+    int unspent;
+    if(_o.b_mode == b_off)
+    {
+        unspent = 1;
+    }
+    else
+    {
+        int left = _uses[_o.b_per_member ? i : 0];
+        unspent = left < 0 ? (_fired[i] == 0 ? 1 : 0) : left;
+    }
+
+    int cap = _eff(30, i);
+    int gain = unspent * _eff(3, i);
+    if(_state[i].hoard + gain > cap) gain = cap - _state[i].hoard;
+    return gain < 0 ? 0 : gain;
 }
 
 int engine::b_power() const
@@ -774,6 +1114,11 @@ bool engine::fire_b()
 
     int own = _p().type;
     bool done = _o.b_mode == b_convert ? _board->convert_cursor(own) > 0 : _fire(power_of_type(own), own);
+
+    if(done)
+    {
+        ++_fired[_active];
+    }
 
     if(done && _pool() > 0)
     {

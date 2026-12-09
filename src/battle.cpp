@@ -206,6 +206,7 @@ private:
     ui::text_line _converts_text;
     int _shown_boosts = -1;
     ui::text_line _boost_text;   // the active creature's ATK/DEF boosts
+    bn::optional<bn::sprite_ptr> _dynamic_chip;
     ui::creature_sprite _player_sprite;
     ui::bar _player_hp_bar;
     ui::bar _charge_bar;
@@ -249,7 +250,7 @@ private:
     // their colour on black instead of black on their colour
     int _block_variant(int type) const
     {
-        return type_effectiveness[type][species_of(_enemy_species).type] < 100 ? variant_resisted : 0;
+        return _ab.attack_eff(type) < 100 ? variant_resisted : 0;
     }
     static int _party_x(int i) { return 236 - g_run.party_count * 11 + i * 11; }
     const species_info& active_species() { return species_of(active().species); }
@@ -459,6 +460,7 @@ void battle::_setup()
             party[i].def = member_def(m);
             party[i].max_hp = member_max_hp(m);
             party[i].hp = &m.hp;
+            party[i].hoard = m.hoard;
         }
         _ab.begin(o, &_board, party, g_run.party_count, _active);
     }
@@ -539,13 +541,24 @@ void battle::_refresh_boosts()
 {
     int atk = _ab.atk_boost();
     int def = _ab.def_boost();
-    int key = atk * 1000 + def;
+    int dyn = _ab.dynamic_type();
+    int key = (atk * 1000 + def) * 16 + dyn + 1;
     if(key == _shown_boosts)
     {
         return;
     }
 
     _shown_boosts = key;
+
+    // a matchup a trait has turned (Chromeoflage) shows as a type chip in front
+    _dynamic_chip.reset();
+    int x = 113;
+    if(dyn >= 0)
+    {
+        _dynamic_chip = ui::mini_type_icon(dyn, x, 120);
+        x += 11;
+    }
+
     if(! atk && ! def)
     {
         _boost_text.clear();
@@ -566,7 +579,7 @@ void battle::_refresh_boosts()
         t.append(bn::to_string<4>(def));
         t.append("%");
     }
-    _boost_text.set_graded(113, 120, t, grade_good);
+    _boost_text.set_graded(x, 120, t, grade_good);
 }
 
 void battle::_refresh_party()
@@ -758,7 +771,6 @@ void battle::_render_danger()
         return;
     }
 
-    int active_type = active_species().type;
     int enemy_type = species_of(_enemy_species).type;
     int worst = 0;
     pz::board_event ev = {};
@@ -771,13 +783,13 @@ void battle::_render_danger()
             if(c.kind == pz::cell_kind::block)
             {
                 ++ev.counts[c.type];
-                int eff = type_effectiveness[c.type][active_type];
+                int eff = _ab.defend_eff(c.type);
                 if(eff > worst) worst = eff;
             }
             else if(c.kind == pz::cell_kind::garbage)
             {
                 ++ev.garbage;
-                int eff = type_effectiveness[enemy_type][active_type];
+                int eff = _ab.defend_eff(enemy_type);
                 if(eff > worst) worst = eff;
             }
         }
@@ -952,12 +964,11 @@ void battle::_update_toasts()
 
 int battle::_attack_damage(const pz::board_event& e, int& best_eff)
 {
-    int enemy_type = species_of(_enemy_species).type;
     best_eff = 0;
 
     for(int t = 0; t < ptype::count; ++t)
     {
-        int eff = type_effectiveness[t][enemy_type];
+        int eff = _ab.attack_eff(t);
         if(e.counts[t] && (eff > best_eff || best_eff == 0))
         {
             best_eff = eff;
@@ -1010,7 +1021,7 @@ void battle::_handle_events()
             break;
 
         case pz::event_kind::garbage_break:
-            _ab.on_garbage_break();
+            _ab.on_garbage_break(e.total);
             break;
 
         case pz::event_kind::pop:
@@ -1035,7 +1046,7 @@ void battle::_handle_events()
             _cell_center(e.x, e.y, p.sx, p.sy);
             p.ex = enemy_x - 8 + g_run.rand_range(17);
             p.ey = enemy_y - 8 + g_run.rand_range(17);
-            p.eff = type_effectiveness[e.type][species_of(_enemy_species).type];
+            p.eff = _ab.attack_eff(e.type);
             p.dur = p.eff > 100 ? 22 : p.eff < 100 ? 32 : 26;
             p.dmg = share;
             p.group = e.group % max_groups;
@@ -1074,7 +1085,7 @@ void battle::_handle_events()
                 p.ex = player_x - 10 + g_run.rand_range(21);
                 p.ey = player_y - 10 + g_run.rand_range(21);
                 int attacker = p.orb == ptype::count ? species_of(_enemy_species).type : p.orb;
-                p.eff = type_effectiveness[attacker][active_species().type];
+                p.eff = _ab.defend_eff(attacker);
                 if(p.eff > worst) worst = p.eff;
                 p.delay = c * 3;
                 p.dur = p.eff > 100 ? 24 : p.eff < 100 ? 34 : 28;
@@ -1344,7 +1355,6 @@ void battle::_update_palette()
         return;
     }
 
-    int enemy_type = species_of(_enemy_species).type;
     int phase = _frame % 64;
     int pulse = phase < 32 ? phase * 8 : (64 - phase) * 8;   // 0..256
     bn::color colors[192];
@@ -1357,7 +1367,7 @@ void battle::_update_palette()
 
     for(int t = 0; t < ptype::count; ++t)
     {
-        int eff = type_effectiveness[t][enemy_type];
+        int eff = _ab.attack_eff(t);
         if(eff <= 100)
         {
             continue;
@@ -1438,7 +1448,7 @@ void battle::_show_legend(bool show)
 
     for(int t = 0; t < ptype::count; ++t)
     {
-        int eff = type_effectiveness[t][enemy_type];
+        int eff = _ab.attack_eff(t);
         if(eff > 100)
         {
             _legend_icons.push_back(ui::block_icon(t, 10 + (strong % 5) * 18, 34 + (strong / 5) * 18));
@@ -1981,6 +1991,7 @@ battle_result battle::run()
 
         if(active().hp <= 0)
         {
+            active().hoard /= 2;   // Hoard: a fainting dragon drops half its hoard
             int next = _target >= 0 && g_run.party[_target].hp > 0 ? _target : _next_alive(_active);
             _faint_sequence(next);
 
@@ -1997,6 +2008,12 @@ battle_result battle::run()
                 return battle_result::lost;
             }
         }
+    }
+
+    // Hoard: unspent B uses add to the run's bonus
+    for(int i = 0; i < g_run.party_count; ++i)
+    {
+        g_run.party[i].hoard += _ab.hoard_gain(i);
     }
 
     // victory: the danger warnings stop at once so they do not undercut the win

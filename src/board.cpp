@@ -864,7 +864,7 @@ void board::_trigger_garbage(int gid)
     p.state = gb_state::clear;
     p.timer = 0;
     p.end_at = int16_t(flash_frames + face_frames + p.w * 4 + p.h * 6);
-    _push_event(event_kind::garbage_break);
+    _push_event(event_kind::garbage_break).total = p.w * p.h;
 
     // touching garbage pieces break too
     for(int y = p.y - 1; y <= p.y + p.h; ++y)

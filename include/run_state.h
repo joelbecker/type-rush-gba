@@ -36,6 +36,7 @@ struct member
     int species = -1;
     int level = 5;
     int hp = 0;
+    int hoard = 0;   // Hoard trait: ATK percent built up over the run
 };
 
 // stat helpers

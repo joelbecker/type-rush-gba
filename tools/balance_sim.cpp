@@ -817,7 +817,7 @@ struct battle_sim
                 }
                 else if(e.kind == pz::event_kind::garbage_break)
                 {
-                    eng.on_garbage_break();
+                    eng.on_garbage_break(e.total);
                 }
                 else if(e.kind == pz::event_kind::topout)
                 {

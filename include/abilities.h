@@ -49,6 +49,7 @@ struct fighter
     int def = 1;
     int max_hp = 1;
     int* hp = nullptr;
+    int hoard = 0;      // Hoard: ATK percent built up over the run
 };
 
 struct options
@@ -100,7 +101,7 @@ public:
     int attack_damage(const pz::board_event& e);
     void on_match(const pz::board_event& e);
     void on_chain_end(int chain);
-    void on_garbage_break();
+    void on_garbage_break(int cells);   // cells: the size of the piece that broke
 
     // Damage an overflow does to the active creature (shields, guards and the like applied; a
     // guard's share is taken from its HP here).
@@ -134,8 +135,19 @@ public:
     int take_bonus_damage() { int d = _bonus_damage; _bonus_damage = 0; return d; }
 
     // the active creature's battle stat boosts, in percent (for the battle HUD)
-    int atk_boost() const { return _state[_active].atk_pct; }
+    int atk_boost() const { return _state[_active].atk_pct + _state[_active].hoard; }
     int def_boost() const { return _state[_active].def_pct; }
+
+    // Type matchups as the traits bend them (percent, 200 super effective, 50 resisted). Everything that
+    // shows or uses a matchup in battle asks here, so traits that change matchups (Mirror Mind,
+    // Masquerade, Chromeoflage, ...) are seen on the board, in messages and in the matchup panel.
+    int attack_eff(int block_type) const;          // the player's blocks against the enemy out
+    int defend_eff(int attacking_type) const;      // blocks or garbage of a type against the player's creature
+    int matchup_version() const { return _matchup_version; }   // changes whenever a matchup changes
+    int dynamic_type() const { return _dyn_type; }             // Chromeoflage's chosen type, -1: none
+
+    // Hoard: ATK percent a member adds to its run bonus after a won battle
+    int hoard_gain(int index) const;
 
     // short messages for the battle to show (static strings)
     const char* pop_toast();
@@ -149,6 +161,7 @@ private:
         bool shell_used = false;
         bool dead_weight_used = false;
         int quick_timer = 0;
+        int hoard = 0;
     };
 
     options _o;
@@ -164,6 +177,19 @@ private:
     int _stolen = 0;
     bool _delay_next = false;
     int _foresight = 0;   // Precognition: dodges an attack when it reaches 100
+    int _rod = 0;         // Lightning Rod: a B use when it reaches 100
+    int _scavenge = 0;    // Scavenge: likewise
+    int _earned = 0;      // B uses earned by Lightning Rod and Scavenge this battle
+    int _ember_bonus = 0; // Ember Dust: damage bonus of the next match
+    bool _stance = false; // Counter Stance: the next match hits harder
+    int _ascend_timer = 0;
+    int _regen_timer = 0;
+    int _company_timer = 0;
+    int _slow = 0;        // Tortoise Time
+    bool _meteor_used = false;
+    int _dyn_type = -1;   // Chromeoflage
+    int _matchup_version = 0;
+    int _fired[max_members] = {};
     int _overcharge = 0;
     int _freeze = 0;
     bool _counter_ready = false;
@@ -190,6 +216,9 @@ private:
     void _heal(int i, int tenths_of_percent);
     void _apply_active();
     int _raw_damage(const pz::board_event& e, int atk_pct) const;
+    bool _near_top() const;
+    void _reset_dynamic();
+    void _earn_use(int& meter, int step, const char* text);
     int _blocks_damage(int blocks) const;
     bool _fire(int power_id, int own);
 };
