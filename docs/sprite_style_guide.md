@@ -216,6 +216,7 @@ before designing something new:
 | Cometling > Meteorake > Astrawyrm | A tumbling comet dragon, a diving dragon trailing fire, a starry dragon landing in a crater. |
 | Capyrest > Capybaron | A calm capybara with an orange on its head, then one soaking in its own hot spring. |
 | Blankeleon > Chromeleon | A blank white chameleon, then one banded in colours that shift to match its foe. |
+| Wrapsody | A clockwork music box wrapped as a present: a tin head on a spring, a ribbon bow and a gold wind-up key. |
 
 ## 5. Checklist before committing a sprite
 
