@@ -165,6 +165,7 @@ before designing something new:
 - **Omniscle and the Mindlet line**: one huge focal point (the eye) and a crown of shapes.
 - **The Champaroo line**: a real animal with a clear personality and a type prop (gloves).
 - **Wyrmlet, Drakewing and Skyrex**: a line that grows from L-shaped hatchling to winged tyrant.
+  (Drakewing was redrawn from scratch as a gliding wyvern; the serpent plan scales up badly.)
 - **Boltnut, Gearhulk and Ironclad**: metal shown by plates, bolts and mass.
 - **The Puddlet line, the Embit line and Sneakat**.
 - **Glimmerpuff**.
@@ -186,6 +187,35 @@ before designing something new:
 | Phantorb | A ghost trapped in a crystal ball. |
 | Shellby > Krakshell | A hermit crab in a spiral shell, then a giant crab wearing a coral reef. |
 | Clinkbug | A beetle that hangs wind chimes from its hooked horn. |
+
+### The third wave (24 lines)
+
+| Line | Idea |
+|---|---|
+| Petalis > Mantibloom > Orchimantis | An orchid mantis: folded petal arms, then raised petal scythes, then wings that open into a flower. |
+| Pitchling > Nepentrap | A pitcher plant on leaf feet, then a pitcher whose lid opens like a jaw. |
+| Kilnmole > Forgemaw | A mole with a brick kiln on its back, then a badger-mole with a furnace belly and chimneys. |
+| Coalpillar > Ashcoon > Cindermoth | A caterpillar of coal lumps, an ash cocoon glowing through its cracks, a moth with ember eyespots. |
+| Ripplet > Seahorne > Hippocampa | A sea horse, then one with a spiral horn, then a sea steed riding a wave. |
+| Axolittle > Frillotl > Gillamander | An axolotl whose gills grow into a frilled ruff, then a coral crown. |
+| Kiteling > Stormkite | A diamond kite come alive, then a delta kite-bird with a lightning-rod crest. |
+| Coilin > Sparkolin > Dynamangle | A copper pangolin with a wire-spring tail that ends rolled into a dynamo wheel. |
+| Tempurtle > Clocktoise > Chronoise | A tortoise with a clock face, a clock tower, then a sundial inside a ring of hours. |
+| Prismite > Facetar > Kaleidra | A crystal, a hexagonal mirror, then a five-point star of stained glass with a rose-window eye. |
+| Stiltling > Herondo > Kranemaster | A heron chick in a headband, a heron in guard, a crane stance with wings flung high. |
+| Tuskle > Walrumo | A walrus pup wrestler, then a sumo walrus in its ring stance. |
+| Gloomcaw > Ravenshroud | A crow chick with a coin, then a raven cloaked in its own feathers. |
+| Maskling > Mimeshade > Mummerdusk | A masked imp, a shadow mime with two masks, the cloaked leader of a ring of masks. |
+| Nightgrotte | A stone gargoyle crouched on its pillar. |
+| Craneling > Girdaffe > Gantrex | A construction calf, a giraffe with a girder neck, a tracked crane-saurian. |
+| Quillnick > Bladeback | A hedgehog of steel needles, then a porcupine with a crest of sword blades. |
+| Foalight > Pegasyl > Celestallion | A winged foal, a pegasus on a cloud, a rearing six-winged stallion with a halo. |
+| Fawnlet > Duskhart > Lunastag | A fawn, a deer with glowing antlers, a stag whose antlers cradle the moon. |
+| Hoardling > Goldwyrm | A dragon asleep on coins, then a dragon sprawled over its hoard. |
+| Carapling > Tortarrak | A hatchling in a rock shell, then a dragon-tortoise carrying a fortress. |
+| Cometling > Meteorake > Astrawyrm | A tumbling comet dragon, a diving dragon trailing fire, a starry dragon landing in a crater. |
+| Capyrest > Capybaron | A calm capybara with an orange on its head, then one soaking in its own hot spring. |
+| Blankeleon > Chromeleon | A blank white chameleon, then one banded in colours that shift to match its foe. |
 
 ## 5. Checklist before committing a sprite
 

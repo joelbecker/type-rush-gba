@@ -952,3 +952,7 @@ def clinkbug(c, f):
     # the sound: two little notes in the air
     for (x, y) in ((25, 7), (28, 11)):
         c.set(x, y, 'accent2'); c.set(x + 1, y - 1, 'accent2'); c.set(x + 1, y - 2, 'accent2')
+
+
+# the third wave of species lives in its own module (it registers into CUSTOM)
+import art_wave3  # noqa: E402,F401

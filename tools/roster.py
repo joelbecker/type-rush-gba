@@ -138,8 +138,8 @@ ROSTER = [
     dict(key='wyrmlet', name='Wyrmlet', type='dragon', plan='serpent', size=0, stage=1,
          f=dict(fin=True), body=C('6a8ad8'), belly=C('e0e8ff'), accent=C('ffffff'),
          stats=(45, 65, 45, 55), evo=['drakewing']),
-    dict(key='drakewing', name='Drakewing', type='dragon', plan='serpent', size=1, stage=2,
-         f=dict(fin=True, horns=True, wings=True), body=C('4a6ac8'), belly=C('e0e8ff'), accent=C('9ac8ff'),
+    dict(key='drakewing', name='Drakewing', type='dragon', plan='custom', size=1, stage=2,
+         f=dict(), body=C('4a6ac8'), belly=C('e0e8ff'), accent=C('4aa88a'),
          stats=(65, 85, 65, 70), evo=['skyrex']),
     dict(key='skyrex', name='Skyrex', type='dragon', plan='biped', size=3, stage=3,
          f=dict(wings=True, horns=True, fierce=True, fangs=True, tail=True), body=C('c88a40'), belly=C('ffe8b0'),
@@ -217,6 +217,90 @@ ROSTER += [
          stats=(85, 100, 115, 75), evo=[]),
 ]
 
+# ---------------- Wave 3: 24 new lines (appended; see the Puzdex for their order)
+def _L(key, name, typ, size, stage, stats, evo, body, belly=None, accent=None, accent2=None, accent3=None):
+    d = dict(key=key, name=name, type=typ, plan='custom', size=size, stage=stage, f=dict(),
+             body=C(body), stats=stats, evo=evo)
+    for k, v in (('belly', belly), ('accent', accent), ('accent2', accent2), ('accent3', accent3)):
+        if v:
+            d[k] = C(v)
+    return d
+
+
+ROSTER += [
+    # grass
+    _L('petalis', 'Petalis', 'grass', 0, 1, (45, 60, 40, 60), ['mantibloom'], '8ad060', 'e8f8c0', 'ff80b0', 'fff0a0', '3a6a2a'),
+    _L('mantibloom', 'Mantibloom', 'grass', 1, 2, (60, 80, 55, 75), ['orchimantis'], '6ab848', 'e0f4b0', 'ff6aa8', 'fff0a0', '2e5a24'),
+    _L('orchimantis', 'Orchimantis', 'grass', 3, 3, (75, 110, 65, 100), [], '4a9a3e', 'f4e0f0', 'e858a0', 'ffe070', '264a20'),
+    _L('pitchling', 'Pitchling', 'grass', 0, 1, (60, 50, 55, 35), ['nepentrap'], '7ab850', 'f0e8b0', 'c84060', 'ffe070', '5a2a30'),
+    _L('nepentrap', 'Nepentrap', 'grass', 2, 2, (90, 85, 85, 55), [], '5a9a40', 'e8e0a0', 'b83050', 'ffe070', '4a1a28'),
+    # fire
+    _L('kilnmole', 'Kilnmole', 'fire', 0, 1, (55, 60, 55, 35), ['forgemaw'], 'a86a4a', 'f0d0a8', 'ff6a20', 'ffd040', '4a3028'),
+    _L('forgemaw', 'Forgemaw', 'fire', 2, 2, (85, 100, 90, 45), [], '7a5a50', 'e0c0a0', 'ff5a18', 'ffe060', '3a2a28'),
+    _L('coalpillar', 'Coalpillar', 'fire', 0, 1, (55, 50, 55, 40), ['ashcoon'], '4a4450', 'c8b8b0', 'ff7020', 'ffd040'),
+    _L('ashcoon', 'Ashcoon', 'fire', 1, 2, (65, 55, 90, 30), ['cindermoth'], '8a8088', 'd8d0cc', 'ff6020', 'ffc840', '4a4048'),
+    _L('cindermoth', 'Cindermoth', 'fire', 3, 3, (75, 95, 65, 110), [], '5a4a50', 'f0d8c0', 'ff6a18', 'ffd848', '2e2428'),
+    # water
+    _L('ripplet', 'Ripplet', 'water', 0, 1, (45, 55, 45, 60), ['seahorne'], '5ab8e8', 'e0f8ff', 'ffd060', '2a78c0'),
+    _L('seahorne', 'Seahorne', 'water', 1, 2, (60, 80, 65, 70), ['hippocampa'], '3a98d8', 'd8f0ff', 'f0e0a0', '2060a8'),
+    _L('hippocampa', 'Hippocampa', 'water', 3, 3, (80, 100, 80, 95), [], '2a78c8', 'e8f6ff', '60e0d0', 'fff4c0', '183c78'),
+    _L('axolittle', 'Axolittle', 'water', 0, 1, (65, 45, 50, 45), ['frillotl'], 'ffb0c8', 'fff0f4', 'e83a6a', '7ad0e8', '6a3048'),
+    _L('frillotl', 'Frillotl', 'water', 1, 2, (80, 60, 65, 55), ['gillamander'], '8ac8e8', 'f0f8ff', 'ff6a98', '4a98d0', '2a4a68'),
+    _L('gillamander', 'Gillamander', 'water', 3, 3, (105, 80, 85, 70), [], '4a8ac8', 'e0f0ff', 'ff5a90', 'ffe070', '1e3a60'),
+    # lightning
+    _L('kiteling', 'Kiteling', 'lightning', 0, 1, (40, 60, 40, 75), ['stormkite'], 'ffe050', 'fff8d8', '4a78d8', 'ff6a4a', '3a3a58'),
+    _L('stormkite', 'Stormkite', 'lightning', 2, 2, (65, 95, 60, 110), [], 'f0c838', 'fff4d0', '3a5ac0', 'fff8a0', '2a2a48'),
+    _L('coilin', 'Coilin', 'lightning', 0, 1, (50, 55, 65, 35), ['sparkolin'], 'c88a4a', 'f0e0c0', 'ffe040', 'b0c8e0', '4a3020'),
+    _L('sparkolin', 'Sparkolin', 'lightning', 1, 2, (65, 75, 85, 45), ['dynamangle'], 'b07a40', 'f0dcb8', 'ffe040', 'fff8b0', '3e2818'),
+    _L('dynamangle', 'Dynamangle', 'lightning', 3, 3, (80, 105, 105, 55), [], '8a6a4a', 'e8d4b0', 'ffd830', '80e0ff', '30241a'),
+    # psychic
+    _L('tempurtle', 'Tempurtle', 'psychic', 0, 1, (60, 40, 65, 30), ['clocktoise'], '9ad0a0', 'f0f0d8', 'c080e0', 'ffd860', '3a4a5a'),
+    _L('clocktoise', 'Clocktoise', 'psychic', 1, 2, (80, 55, 90, 35), ['chronoise'], '78b890', 'f0ecd0', 'a868d8', 'ffd050', '2e3e50'),
+    _L('chronoise', 'Chronoise', 'psychic', 3, 3, (110, 75, 115, 40), [], '5a9a80', 'f4f0dc', '8a50c8', 'ffd040', '263040'),
+    _L('prismite', 'Prismite', 'psychic', 0, 1, (40, 60, 45, 65), ['facetar'], 'd8a0f0', 'fff0ff', '60d0f0', 'ffe070', '5a3a80'),
+    _L('facetar', 'Facetar', 'psychic', 1, 2, (55, 80, 60, 85), ['kaleidra'], 'b878e8', 'f8e8ff', '50c8f0', 'ffd850', '48307a'),
+    _L('kaleidra', 'Kaleidra', 'psychic', 3, 3, (70, 110, 70, 105), [], '9058d0', 'ffe8a0', '40c0e8', 'ff5890', '2a1a50'),
+    # fighting
+    _L('stiltling', 'Stiltling', 'fighting', 0, 1, (45, 60, 40, 60), ['herondo'], 'f0f0f4', 'fff8e0', 'e04848', 'ffb040', '4a4a60'),
+    _L('herondo', 'Herondo', 'fighting', 1, 2, (60, 85, 55, 80), ['kranemaster'], 'e0e4f0', 'fff4e0', 'd83838', 'ffa830', '3a3a54'),
+    _L('kranemaster', 'Kranemaster', 'fighting', 3, 3, (75, 115, 70, 100), [], 'd4d8e8', 'fff0d8', 'c82830', 'ffc040', '2a2a44'),
+    _L('tuskle', 'Tuskle', 'fighting', 0, 1, (70, 55, 55, 25), ['walrumo'], 'b08a78', 'e8d4c4', 'e04040', 'fff8e8', '4a3830'),
+    _L('walrumo', 'Walrumo', 'fighting', 2, 2, (115, 95, 90, 30), [], '8a6a5a', 'dcc4b0', 'd83030', 'fff4e0', '3a2820'),
+    # darkness
+    _L('gloomcaw', 'Gloomcaw', 'darkness', 0, 1, (45, 60, 40, 70), ['ravenshroud'], '3a3a54', '8a8aa8', 'ffd040', 'a070e0'),
+    _L('ravenshroud', 'Ravenshroud', 'darkness', 2, 2, (70, 95, 60, 105), [], '2a2a44', '6a6a90', 'ffc830', '9a60e0', 'c8c8e0'),
+    _L('maskling', 'Maskling', 'darkness', 0, 1, (45, 60, 50, 55), ['mimeshade'], '4a3a60', 'f4f0e8', 'e04860', 'ffd050'),
+    _L('mimeshade', 'Mimeshade', 'darkness', 1, 2, (60, 80, 65, 70), ['mummerdusk'], '3a2e54', 'f4f0e8', 'd83a58', 'ffd050', '8a70c0'),
+    _L('mummerdusk', 'Mummerdusk', 'darkness', 3, 3, (80, 105, 85, 85), [], '2e2448', 'f4f0e8', 'c82e50', 'ffd040', '7a5ab8'),
+    _L('nightgrotte', 'Nightgrotte', 'darkness', 2, 1, (80, 90, 100, 40), [], '5a5a70', 'a0a0b8', '8a50d0', 'ff5050', '2e2e40'),
+    # metal
+    _L('craneling', 'Craneling', 'metal', 0, 1, (55, 55, 55, 40), ['girdaffe'], 'f0c040', 'fff0b0', '5a6070', 'a8b0c0', '3a3a44'),
+    _L('girdaffe', 'Girdaffe', 'metal', 1, 2, (70, 75, 80, 50), ['gantrex'], 'e8b030', 'fff0b0', '505868', 'a8b0c0', '33333e'),
+    _L('gantrex', 'Gantrex', 'metal', 3, 3, (90, 105, 105, 55), [], 'e0a020', 'ffe8a0', '485060', 'b0b8c8', '2a2a34'),
+    _L('quillnick', 'Quillnick', 'metal', 0, 1, (50, 60, 60, 45), ['bladeback'], 'a07a60', 'e8d4c0', 'b8c0d0', 'f0f4ff', '4a3a30'),
+    _L('bladeback', 'Bladeback', 'metal', 2, 2, (75, 95, 100, 55), [], '806050', 'dcc4b0', 'a8b4c8', 'f0f4ff', '3a2c24'),
+    # fairy
+    _L('foalight', 'Foalight', 'fairy', 0, 1, (50, 50, 45, 60), ['pegasyl'], 'fff0f4', 'ffffff', 'ffb0d8', 'b0d8ff', 'a878b0'),
+    _L('pegasyl', 'Pegasyl', 'fairy', 1, 2, (65, 70, 60, 80), ['celestallion'], 'f8f0ff', 'ffffff', 'ff98d0', '98c8ff', '8a68a8'),
+    _L('celestallion', 'Celestallion', 'fairy', 3, 3, (90, 95, 75, 105), [], 'f4f0ff', 'ffffff', 'ff80c0', 'ffd860', '6a58a0'),
+    _L('fawnlet', 'Fawnlet', 'fairy', 0, 1, (55, 50, 50, 55), ['duskhart'], 'd8a080', 'fff0e0', 'ffb0d0', 'fff4c0', '5a3a30'),
+    _L('duskhart', 'Duskhart', 'fairy', 1, 2, (70, 70, 70, 70), ['lunastag'], 'a08ab8', 'f4ecff', 'ff98c8', 'fff0b0', '483a60'),
+    _L('lunastag', 'Lunastag', 'fairy', 3, 3, (95, 90, 90, 85), [], '7a70b0', 'f0ecff', 'ff88c0', 'fff4c0', '342a58'),
+    # dragon
+    _L('hoardling', 'Hoardling', 'dragon', 0, 1, (55, 60, 50, 45), ['goldwyrm'], '58a878', 'e0f0c8', 'ffd040', 'fff4a0', '2a4a38'),
+    _L('goldwyrm', 'Goldwyrm', 'dragon', 2, 2, (90, 100, 90, 50), [], '3e8a62', 'f0e8b0', 'ffc830', 'fff8b0', '1e3a2a'),
+    _L('carapling', 'Carapling', 'dragon', 0, 1, (60, 50, 70, 25), ['tortarrak'], '8a9a5a', 'e8e0b8', 'c86a3a', 'f0e8d0', '3a4028'),
+    _L('tortarrak', 'Tortarrak', 'dragon', 2, 2, (110, 85, 120, 20), [], '6a7a48', 'e0d8a8', 'b85a30', 'f0e8d0', '2e3420'),
+    _L('cometling', 'Cometling', 'dragon', 0, 1, (45, 60, 45, 60), ['meteorake'], '4a5ab0', 'd8e0ff', 'ff8a30', 'fff070', '1e2458'),
+    _L('meteorake', 'Meteorake', 'dragon', 1, 2, (60, 85, 60, 80), ['astrawyrm'], '4a5ab8', 'd0d8ff', 'ff7020', 'fff070', '2a2e70'),
+    _L('astrawyrm', 'Astrawyrm', 'dragon', 3, 3, (80, 120, 75, 100), [], '4a58c0', 'c8d0ff', 'ff6018', 'fff4a0', '30307a'),
+    # colorless
+    _L('capyrest', 'Capyrest', 'colorless', 0, 1, (70, 45, 50, 40), ['capybaron'], 'b08860', 'e8d4b8', 'ff9a40', '6ab850', '4a3424'),
+    _L('capybaron', 'Capybaron', 'colorless', 2, 2, (110, 75, 85, 50), [], '9a7450', 'e0c8a8', 'ffa040', 'e05040', '3e2a1c'),
+    _L('blankeleon', 'Blankeleon', 'colorless', 0, 1, (50, 55, 50, 55), ['chromeleon'], 'e0e4ec', 'ffffff', 'a0a8c0', 'ff80b0', '50586c'),
+    _L('chromeleon', 'Chromeleon', 'colorless', 2, 2, (75, 90, 75, 85), [], 'd0d8e8', 'ffffff', '60c8e8', 'ff70a8', '3a4258'),
+]
+
 # the new third stages hang off the old second stages
 for _r in ROSTER:
     _r['evo'] = list(_r['evo'])
@@ -238,6 +322,19 @@ LINE_TRAITS = {
     'wyrmlet': 'storm_wings',
     'chirpin': 'tailwind', 'lumpo': 'dead_weight',
 }
+LINE_TRAITS.update({
+    'petalis': 'bloom_blades', 'pitchling': 'digest',
+    'kilnmole': 'tempered', 'coalpillar': 'ember_dust',
+    'ripplet': 'riptide', 'axolittle': 'regenerate',
+    'kiteling': 'lightning_rod', 'coilin': 'live_wire',
+    'tempurtle': 'tortoise_time', 'prismite': 'mirror_mind',
+    'stiltling': 'counter_stance', 'tuskle': 'stand_firm',
+    'gloomcaw': 'scavenge', 'maskling': 'masquerade', 'nightgrotte': 'petrify',
+    'craneling': 'heavy_lift', 'quillnick': 'iron_quills',
+    'foalight': 'ascend', 'fawnlet': 'moonlit_grace',
+    'hoardling': 'hoard', 'carapling': 'bastion', 'cometling': 'meteor',
+    'capyrest': 'good_company', 'blankeleon': 'chromeoflage',
+})
 for _root, _trait in LINE_TRAITS.items():
     _stack = [_root]
     while _stack:
@@ -319,4 +416,67 @@ LORE.update({
     'rivetpup': 'Chews on loose screws like treats. Its tail clanks when it wags.',
     'bolthound': 'Its steel spines bristle at strangers. It guards scrapyards loyally.',
     'titanhound': 'Its armour can stop a cannonball. It never leaves its master\'s side.',
+})
+
+LORE.update({
+    'petalis': 'Hides among flowers with its petal arms folded, waiting for bugs to land.',
+    'mantibloom': 'Its petal scythes are sharp as glass. It bows politely before every strike.',
+    'orchimantis': 'Dances through orchards in a blur of pink. Only falling petals mark its path.',
+    'pitchling': 'Its lid snaps shut on anything sweet. It burps up a little nectar when full.',
+    'nepentrap': 'Can swallow a boulder whole and digest it by morning. It is never picky.',
+    'kilnmole': 'Digs warm tunnels under volcanoes. Its claws glow orange after a long dig.',
+    'forgemaw': 'Its belly is a furnace. Smiths feed it scrap and collect fine ingots.',
+    'coalpillar': 'Munches lumps of coal. Embers drift from its back as it inches along.',
+    'ashcoon': 'Sleeps in a crust of hardened ash. It is warm to the touch for weeks.',
+    'cindermoth': 'Each beat of its wings scatters glowing dust that lingers in the air.',
+    'ripplet': 'Bobs in tide pools with its tail curled around kelp. It loves to be rocked.',
+    'seahorne': 'Charges through waves horn first. Sailors take its wake as a good omen.',
+    'hippocampa': 'Gallops across the open sea. Its fins leave a trail of rolling surf.',
+    'axolittle': 'Always smiling. It can regrow a lost tail in a single night of rest.',
+    'frillotl': 'Its frilled gills flutter when it is happy, which is almost always.',
+    'gillamander': 'Guards deep lakes from the shallows. No wound keeps it down for long.',
+    'kiteling': 'Flies on stormy winds tethered by its own tail. It loves a thunderclap.',
+    'stormkite': 'Soars in the eye of storms. Lightning bends toward it and feeds it power.',
+    'coilin': 'Rolls up into a coil when startled. Sparks jump between its scales.',
+    'sparkolin': 'Its copper scales hum with current. It crackles loudly when cornered.',
+    'dynamangle': 'Spins up like a dynamo before it strikes. Its scales throw blue sparks.',
+    'tempurtle': 'Moves so slowly that time seems to slow down around it, too.',
+    'clocktoise': 'Its shell ticks softly like a clock. It is never late, and never early.',
+    'chronoise': 'Carries a sundial on its back. Foes swear the seconds drag near it.',
+    'prismite': 'A living crystal that splits light into rainbows. It sparkles when it hums.',
+    'facetar': 'Its facets reflect whatever it faces. Foes see their own moves coming back.',
+    'kaleidra': 'A star of living glass. Its eye shifts colour like a cathedral window.',
+    'stiltling': 'Practises one-legged stances in the shallows all day without wobbling.',
+    'herondo': 'Waits perfectly still for an opening, then strikes faster than a blink.',
+    'kranemaster': 'A master of patient guard. It turns every blow it takes into a counter.',
+    'tuskle': 'Bellyflops into icy water for fun. Its tiny tusks are still growing.',
+    'walrumo': 'Plants itself on the ice and will not budge. Waves break around it.',
+    'gloomcaw': 'Collects bits of rubble and shiny scraps. It caws at its own reflection.',
+    'ravenshroud': 'Its cloak of feathers swallows light. It picks battlefields clean.',
+    'maskling': 'Never shows its real face. It changes masks to match its mood.',
+    'mimeshade': 'Copies the manner of its foe so well that their own tricks fall flat.',
+    'mummerdusk': 'Leads a silent troupe at twilight. Its masks hide a thousand faces.',
+    'nightgrotte': 'Perches on old towers as a statue by day. At night, it stirs.',
+    'craneling': 'Lifts pebbles with its little hook neck. It is proud of every one.',
+    'girdaffe': 'Its long girder neck can reach rooftops. It helps build towns.',
+    'gantrex': 'Hoists boulders like toys. Whole bridges have been built on its back.',
+    'quillnick': 'Its quills are thin steel needles. It rattles them to warn off foes.',
+    'bladeback': 'Rolls into a ball of blades. Anything that strikes it gets cut.',
+    'foalight': 'Born on a moonbeam. Its tiny wings are still too weak to fly far.',
+    'pegasyl': 'Gallops across clouds at dawn. Its hooves leave sparkles behind.',
+    'celestallion': 'Rides the starlight between worlds. None can touch it as it lands.',
+    'fawnlet': 'Prances in moonlit glades. Flowers open wherever it steps.',
+    'duskhart': 'Appears only at twilight. Its antlers glow with a soft silver light.',
+    'lunastag': 'Its moon-crowned antlers heal all who rest beneath them.',
+    'hoardling': 'Sleeps on a pile of coins and buttons. It counts them every morning.',
+    'goldwyrm': 'Coiled around its treasure, it grows mightier with every gem it keeps.',
+    'carapling': 'Hides in its craggy shell when scared. The shell grows with every hit.',
+    'tortarrak': 'A walking fortress. Armies have broken against its rocky shell.',
+    'cometling': 'Fell from the sky as a glowing pebble. Its tail still smoulders.',
+    'meteorake': 'Streaks across the night like a falling star, trailing fire.',
+    'astrawyrm': 'Crashes down from the stars with the force of a meteor storm.',
+    'capyrest': 'So calm that birds nap on its head. Everyone feels at ease nearby.',
+    'capybaron': 'Wherever it soaks, a crowd gathers. Its hot spring heals all guests.',
+    'blankeleon': 'A blank canvas of a lizard. It takes on the colours around it.',
+    'chromeleon': 'Shifts its colours to match its foe, leaving no weak spot to strike.',
 })
