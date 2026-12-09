@@ -41,7 +41,7 @@ namespace
         "Enemy garbage comes narrower",
         "Each switch-in raises ATK",
         "Softer overflows, survives a lethal",
-        "Matches of 5+ blocks deal +30%",
+        "Matches of 4+ blocks deal +50%",
         "Breaking garbage heals it",
         "Overflows it takes raise its ATK",
         "Switching out: next match +50%",
@@ -55,7 +55,7 @@ namespace
         "Above 75% HP: overflows halved",
         "Breaking garbage earns B uses",
         "The foe's own type is resisted",
-        "x3+ chains freeze enemy attacks",
+        "Chains freeze enemy attacks",
         "Breaking garbage hits the foe",
         "Overflows also hurt the foe",
         "Heals on switch-in, shield at first",
@@ -413,7 +413,7 @@ int engine::attack_damage(const pz::board_event& e)
     if(_has(trait::worthy_foe) && _o.elite_or_boss) bonus += _eff(25, _active);
     if(_has(trait::ahead_of_storm) && _gauge && *_gauge * 2 < _period) bonus += _eff(30, _active);
     if(_has(trait::quick_draw) && st.quick_timer > 0) bonus += _eff(20, _active);
-    if(_has(trait::bloom_blades) && e.total >= 5) bonus += _eff(30, _active);
+    if(_has(trait::bloom_blades) && e.total >= 4) bonus += _eff(50, _active);
     if(_has(trait::live_wire) && _near_top()) bonus += _eff(50, _active);
     if(_has(trait::counter_stance) && _stance) bonus += _eff(50, _active);
     bonus += _ember_bonus;
@@ -630,9 +630,9 @@ void engine::on_chain_end(int chain)
         _toast("Moonlit Grace");
     }
 
-    if(_has(trait::petrify) && chain >= 3)
+    if(_has(trait::petrify) && chain >= 2)
     {
-        int frames = _eff(180, _active);
+        int frames = _eff(90, _active);
         if(_freeze < frames) _freeze = frames;
         _toast("Petrify! Attacks frozen");
     }
@@ -831,7 +831,7 @@ int engine::overflow_damage(const pz::board_event& e)
 
     if(_has(trait::iron_quills))
     {
-        _bonus_damage += _blocks_damage(_eff(8, _active) > 0 ? _eff(8, _active) : 1);
+        _bonus_damage += _blocks_damage(_eff(4, _active) > 0 ? _eff(4, _active) : 1);
         _one_go = false;
         _toast("Iron Quills!");
     }
@@ -1061,10 +1061,10 @@ int engine::defend_eff(int t) const
         e = 100;
     }
 
-    // Masquerade: wearing the foe's own face, its type is resisted (75 / 62 / 50 by stage)
+    // Masquerade: wearing the foe's own face, its type is resisted (90 / 85 / 80 by stage)
     if(_has(trait::masquerade) && t == _enemy.type)
     {
-        int m = 100 - _eff(50, _active);
+        int m = 100 - _eff(20, _active);
         if(e > m) e = m;
     }
 
