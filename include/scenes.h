@@ -18,7 +18,6 @@ void catch_scene();
 void evolve_scene();
 void heal_scene();
 void party_scene();
-void type_chart_scene();
 
 // START menu on the map: resume, party, Puzdex, types, give up. Returns true to give up the run.
 bool map_menu_scene();

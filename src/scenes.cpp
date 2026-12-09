@@ -1,4 +1,5 @@
 #include "scenes.h"
+#include "typedex.h"
 
 #include "bn_core.h"
 #include "bn_keypad.h"
@@ -820,50 +821,10 @@ void party_scene()
     }
 }
 
-void type_chart_scene()
-{
-    bn::regular_bg_ptr bg = menu_bg();
-    ui::text_line title;
-    ui::text_line footer;
-    bn::vector<bn::sprite_ptr, 64> icons;
-    bn::vector<ui::text_line, 12> arrows;
-
-    title.set(120, 2, "TYPE CHART:  strong against", ui::align::center);
-    footer.set(120, 150, "Your type's blocks deal x1.5   B: back", ui::align::center);
-
-    for(int t = 0; t < ptype::count; ++t)
-    {
-        int col = t < 6 ? 0 : 1;
-        int row = t < 6 ? t : t - 6;
-        int x = 6 + col * 118;
-        int y = 14 + row * 22;
-        icons.push_back(ui::block_icon(t, x, y));
-        arrows.emplace_back();
-        arrows.back().set(x + 19, y + 4, ">");
-
-        int n = 0;
-        for(int d = 0; d < ptype::count && n < 5; ++d)
-        {
-            if(type_effectiveness[t][d] > 100)
-            {
-                icons.push_back(ui::block_icon(d, x + 28 + n * 17, y));
-                ++n;
-            }
-        }
-    }
-
-    ui::wait_frames(1);
-
-    while(! bn::keypad::b_pressed() && ! bn::keypad::select_pressed())
-    {
-        bn::core::update();
-    }
-}
-
 bool map_menu_scene()
 {
     enum { item_resume, item_party, item_dex, item_types, item_give_up, item_count };
-    const char* const names[item_count] = { "Resume", "Party", "Puzdex", "Types", "Give up" };
+    const char* const names[item_count] = { "Resume", "Party", "Puzdex", "TypeDex", "Give up" };
     int selected = 0;
 
     while(true)
@@ -942,7 +903,7 @@ bool map_menu_scene()
             dex_scene();
             break;
         case item_types:
-            type_chart_scene();
+            typedex_scene();
             break;
         case item_give_up:
             return true;

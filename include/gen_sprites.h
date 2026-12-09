@@ -123,6 +123,7 @@
 #include "bn_sprite_items_cr_capybaron.h"
 #include "bn_sprite_items_cr_blankeleon.h"
 #include "bn_sprite_items_cr_chromeleon.h"
+#include "bn_sprite_items_cr_wrapsody.h"
 #include "bn_sprite_items_blk_grass.h"
 #include "bn_sprite_items_orb_grass.h"
 #include "bn_sprite_items_emb_grass.h"
@@ -286,6 +287,7 @@
 #include "bn_sprite_items_dic_capybaron.h"
 #include "bn_sprite_items_dic_blankeleon.h"
 #include "bn_sprite_items_dic_chromeleon.h"
+#include "bn_sprite_items_dic_wrapsody.h"
 
 namespace gen
 {
@@ -410,6 +412,7 @@ namespace gen
         &bn::sprite_items::cr_capybaron,
         &bn::sprite_items::cr_blankeleon,
         &bn::sprite_items::cr_chromeleon,
+        &bn::sprite_items::cr_wrapsody,
     };
 
     // 32x32 Puzdex icons
@@ -534,6 +537,7 @@ namespace gen
         &bn::sprite_items::dic_capybaron,
         &bn::sprite_items::dic_blankeleon,
         &bn::sprite_items::dic_chromeleon,
+        &bn::sprite_items::dic_wrapsody,
     };
 
     constexpr const bn::sprite_item* block_sprites[] = {

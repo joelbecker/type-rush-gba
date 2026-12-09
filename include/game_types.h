@@ -109,6 +109,7 @@ namespace trait
         meteor,
         good_company,
         chromeoflage,
+        wind_up_gift,
         count
     };
 }

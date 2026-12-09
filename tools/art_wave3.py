@@ -1742,3 +1742,40 @@ def chromeleon(c, f):
     c.rect(5, 16, 6, 16, 'black')
     c.line(1, 19, 6, 19, 'accent3')
     c.line(2, 20, 0, 22, 'mouth')
+
+
+# ================================================================ METAL: the wind-up gift
+
+@design('wrapsody')
+def wrapsody(c, f):
+    """A clockwork music box wrapped as a present: its tin head springs up from the lid, its key winds a gift to pass on."""
+    floor_shadow(c, 17, 11)
+    # the wind-up key in its back, a big two-looped gold key
+    c.rect(25, 19, 27, 20, 'accent2')
+    for cy in (16.0, 23.0):
+        c.ellipse(29.0, cy, 2.0, 2.4, 'accent2')
+        c.set(29, int(cy), 'accent3')
+    # clockwork feet, mid-step
+    c.rect(11, 26, 13, 28, 'accent3'); c.rect(8, 29, 13, 29, 'body_d')
+    c.rect(20, 26, 22, 28, 'accent3'); c.rect(19, 29, 24, 29, 'body_d')
+    # the box, tied with ribbon, a lid seam and chrome rivets
+    c.rect(9, 16, 25, 26, 'body')
+    c.rect(8, 14, 26, 16, 'body')
+    c.line(8, 17, 26, 17, 'accent3')
+    c.rect(16, 14, 18, 26, 'accent')
+    c.rect(9, 21, 25, 22, 'accent')
+    for (x, y) in ((10, 19), (24, 19), (10, 25), (24, 25)):
+        c.set(x, y, 'belly')
+    # the spring neck popping out of the lid
+    c.rect(16, 9, 18, 13, 'accent3')
+    for y in (10, 12):
+        c.line(15, y, 19, y, 'body_d')
+    # the round tin head, a painted face with rosy cheeks
+    c.ellipse(17, 6, 5.2, 4.0, 'belly')
+    c.line(12, 9, 22, 9, 'body_d')
+    eyes(c, 14, 18, 5, 2)
+    c.set(13, 7, 'accent'); c.set(21, 7, 'accent')
+    c.rect(16, 8, 17, 8, 'black')
+    # a ribbon bow crowning the head, gold knot at its heart
+    c.ellipse(13.5, 1.5, 2.4, 1.5, 'accent'); c.ellipse(20.5, 1.5, 2.4, 1.5, 'accent')
+    c.rect(16, 1, 17, 2, 'accent2')

@@ -71,9 +71,10 @@ int tier_of(int species);                 // 1, 2 or 3 (final forms are 3)
 int power_of_type(int type);
 const char* trait_name(int trait_id);
 const char* trait_desc(int trait_id, int tier);
+const char* trait_detail(int trait_id);   // a few sentences for the Puzdex (full-strength numbers)
 const char* power_name(int power_id);
 const char* power_desc(int power_id);          // one line
-const char* power_detail(int power_id);        // a few lines for the TypeDex ('\n' between them)
+const char* power_detail(int power_id);        // a sentence or two for the TypeDex
 
 // extra heal after a won battle (percent of max HP), from Victory Bloom
 int win_heal_bonus(int species, const options& o);
@@ -82,6 +83,8 @@ class engine
 {
 public:
     static constexpr int max_members = 6;
+    static constexpr int gift_small = 900 * 100;    // Wind-Up Gift: 15 s out (at full strength) for +1 B use
+    static constexpr int gift_big = 2400 * 100;     // 40 s for +2
 
     // A new battle. party points at the player's creatures (their hp pointers stay valid for the
     // whole battle); active is the one sent out first.
@@ -138,7 +141,7 @@ public:
     int take_bonus_damage() { int d = _bonus_damage; _bonus_damage = 0; return d; }
 
     // the active creature's battle stat boosts, in percent (for the battle HUD)
-    int atk_boost() const { return _state[_active].atk_pct + _state[_active].hoard; }
+    int atk_boost() const { return _state[_active].atk_pct + _state[_active].hoard + _state[_active].b_atk; }
     int def_boost() const { return _state[_active].def_pct; }
 
     // Type matchups as the traits bend them (percent, 200 super effective, 50 resisted). Everything that
@@ -186,6 +189,7 @@ private:
     int _scavenge = 0;    // Scavenge: likewise
     int _earned = 0;      // B uses earned by Lightning Rod and Scavenge this battle
     int _ember_bonus = 0; // Ember Dust: damage bonus of the next match
+    int _gift_timer = 0;  // Wind-Up Gift: time out this stint (x100 at full strength)
     bool _stance = false; // Counter Stance: the next match hits harder
     int _ascend_timer = 0;
     int _regen_timer = 0;

@@ -10,6 +10,7 @@
 #include "bn_sram.h"
 #include "bn_string.h"
 
+#include "abilities.h"
 #include "gen_roster.h"
 #include "gen_sprites.h"
 #include "run_state.h"
@@ -270,22 +271,25 @@ public:
             _stats[1].clear();
             _stat_line.show(values, grades, 96, 54, 2);
 
-            bn::string<64> chain;
-            evo_chain(chain, species);
-            bn::string<72> evo = "Evo: ";
-            evo.append(chain);
-            _evo.set(120, 84, evo, ui::align::center);
-
-            bn::string<64> lines[3];
-            int n = abilities ? 0 : ui::wrap_text(si.lore, 224, lines, 3);
             if(abilities)
             {
-                _abilities.show(species, 20, 93);
+                _evo.clear();
+                _matchups.clear();
+                _show_traits(species);
             }
             else
             {
-                _abilities.clear();
+                bn::string<64> chain;
+                evo_chain(chain, species);
+                bn::string<72> evo = "Evo: ";
+                evo.append(chain);
+                _evo.set(120, 84, evo, ui::align::center);
+                _clear_traits();
+                _matchups.show(si.type, 11, 128);
             }
+
+            bn::string<64> lines[3];
+            int n = abilities ? 0 : ui::wrap_text(si.lore, 224, lines, 3);
             for(int i = 0; i < 3; ++i)
             {
                 if(i < n)
@@ -297,8 +301,6 @@ public:
                     _lore[i].clear();
                 }
             }
-
-            _matchups.show(si.type, 11, 128);
         }
         else
         {
@@ -306,7 +308,7 @@ public:
             _stats[0].set(96, 54, seen ? "Seen in battle." : "");
             _stats[1].set(96, 64, "");
             _evo.clear();
-            _abilities.clear();
+            _clear_traits();
             _lore[0].set(120, 100, "Catch it during a run to", ui::align::center);
             _lore[1].set(120, 110, "learn more about it.", ui::align::center);
             _lore[2].clear();
@@ -327,6 +329,51 @@ public:
     }
 
 private:
+    // R page: the line's trait in full, and the B power it converts with
+    void _show_traits(int species)
+    {
+        const species_info& si = gen::species[species];
+        _clear_traits();
+        int y = 84;
+
+        if(S(set_traits) && si.trait != trait::none)
+        {
+            int tier = ab::tier_of(species);
+            bn::string<48> head = "Trait: ";
+            head.append(ab::trait_name(si.trait));
+            if(tier < 3)
+            {
+                head.append(tier == 1 ? "  (50% power)" : "  (75% power)");
+            }
+            _trait_head.set(12, y, head);
+
+            bn::string<64> lines[4];
+            int n = ui::wrap_text(ab::trait_detail(si.trait), 208, lines, 4);
+            for(int i = 0; i < n; ++i)
+            {
+                _detail[i].set(18, y + 10 + i * 9, lines[i]);
+            }
+        }
+
+        if(S(set_b_power_mode) != ab::b_off)
+        {
+            int power = ab::power_of_type(si.type);
+            bn::string<48> b = "B: Convert + ";
+            b.append(ab::power_name(power));
+            _b_line.set(12, 132, b);
+        }
+    }
+
+    void _clear_traits()
+    {
+        _trait_head.clear();
+        _b_line.clear();
+        for(ui::text_line& l : _detail)
+        {
+            l.clear();
+        }
+    }
+
     ui::creature_sprite _creature;
     bool _silhouette = false;
     ui::text_line _number;
@@ -337,7 +384,9 @@ private:
     ui::stat_line _stat_line;
     ui::text_line _evo;
     ui::text_line _lore[3];
-    ui::ability_info _abilities;
+    ui::text_line _trait_head;
+    ui::text_line _detail[4];
+    ui::text_line _b_line;
     ui::matchup_rows _matchups;
 };
 

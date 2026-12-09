@@ -299,6 +299,8 @@ ROSTER += [
     _L('capybaron', 'Capybaron', 'colorless', 2, 2, (110, 75, 85, 50), [], '9a7450', 'e0c8a8', 'ffa040', 'e05040', '3e2a1c'),
     _L('blankeleon', 'Blankeleon', 'colorless', 0, 1, (50, 55, 50, 55), ['chromeleon'], 'e0e4ec', 'ffffff', 'a0a8c0', 'ff80b0', '50586c'),
     _L('chromeleon', 'Chromeleon', 'colorless', 2, 2, (75, 90, 75, 85), [], 'd0d8e8', 'ffffff', '60c8e8', 'ff70a8', '3a4258'),
+    # metal, single stage: the wind-up gift
+    _L('wrapsody', 'Wrapsody', 'metal', 2, 3, (80, 70, 95, 70), [], 'b4c0d4', 'f4f8ff', 'e04858', 'ffd040', '3a4258'),
 ]
 
 # the new third stages hang off the old second stages
@@ -334,6 +336,7 @@ LINE_TRAITS.update({
     'foalight': 'ascend', 'fawnlet': 'moonlit_grace',
     'hoardling': 'hoard', 'carapling': 'bastion', 'cometling': 'meteor',
     'capyrest': 'good_company', 'blankeleon': 'chromeoflage',
+    'wrapsody': 'wind_up_gift',
 })
 for _root, _trait in LINE_TRAITS.items():
     _stack = [_root]
@@ -479,4 +482,5 @@ LORE.update({
     'capybaron': 'Wherever it soaks, a crowd gathers. Its hot spring heals all guests.',
     'blankeleon': 'A blank canvas of a lizard. It takes on the colours around it.',
     'chromeleon': 'Shifts its colours to match its foe, leaving no weak spot to strike.',
+    'wrapsody': 'A music box that walks on clockwork feet. The longer it plays, the bigger its gift.',
 })

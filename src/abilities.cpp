@@ -12,7 +12,7 @@ namespace
         "Downpour", "Shell Up", "Ahead of Storm", "Capacitor", "Thundercloud", "Precognition", "Phase",
         "Tough Training", "Flurry", "Predator", "Light Fingers", "Self-Assembly", "Loyal Guard", "Wind Chime",
         "Healing Light", "Mischief", "Storm Wings", "Tailwind", "Dead Weight",
-        "Bloom Blades", "Digest", "Tempered", "Ember Dust", "Riptide", "Regenerate", "Lightning Rod", "Live Wire", "Tortoise Time", "Mirror Mind", "Counter Stance", "Stand Firm", "Scavenge", "Masquerade", "Petrify", "Heavy Lift", "Iron Quills", "Ascend", "Moonlit Grace", "Hoard", "Bastion", "Meteor", "Good Company", "Chromeoflage" };
+        "Bloom Blades", "Digest", "Tempered", "Ember Dust", "Riptide", "Regenerate", "Lightning Rod", "Live Wire", "Tortoise Time", "Mirror Mind", "Counter Stance", "Stand Firm", "Scavenge", "Masquerade", "Petrify", "Heavy Lift", "Iron Quills", "Ascend", "Moonlit Grace", "Hoard", "Bastion", "Meteor", "Good Company", "Chromeoflage", "Wind-Up Gift" };
 
     const char* const trait_descs[trait::count] = {
         "",
@@ -64,7 +64,61 @@ namespace
         "Overflows it takes raise its DEF",
         "Once a battle, a x3 chain: meteor!",
         "Heals the bench while it's out",
-        "Nothing is super effective on it" };
+        "Nothing is super effective on it",
+        "Winds up a gift of B uses to pass on" };
+
+    const char* const trait_details[trait::count] = {
+        "",
+        "Matches of 4+ blocks push the enemy's next attack back by half a second per block. Final form: they also heal it 2%.",
+        "When it matches its own type, there is a 45% chance that a block touching its type turns into its type too.",
+        "After every won battle it heals an extra 15% of its max HP, on top of the usual heal.",
+        "Deals +25% damage to elite and boss creatures. Ordinary foes don't stir it.",
+        "Switches in twice as fast. For 5 seconds after it comes out, its matches deal +20% damage.",
+        "While it is out, each cell of broken garbage has a 50% chance to become a block of its type.",
+        "Clearing 4+ blocks at once (6+ at stage 1, 5+ at stage 2) turns 3 blocks on the bottom row into its type.",
+        "The first overflow it takes in each battle does half damage.",
+        "While the enemy's attack gauge is under half full, its matches deal +30% damage. Strike early!",
+        "The first time it comes out in a battle it brings extra B uses: +1, or +2 in its final form.",
+        "Every block cleared in a combo or chain charges its cloud. At 12 blocks, lightning strikes the foe for the damage of 8 of its blocks.",
+        "It sees attacks coming: every 4th enemy attack is dodged entirely while it is out.",
+        "When garbage breaks, it may break a second row at once (always, at full power).",
+        "Clearing blocks of a type it is weak to, or the foe's own type, raises its ATK 15% for the battle (up to +50%).",
+        "Each chain raises its ATK 10% for the battle (up to +60%). Final form: knocking out a foe in one combo or chain gains a level.",
+        "Deals +60% damage to foes that are below half HP. It smells weakness.",
+        "Knocking out a foe steals a B use (up to 3 a battle), and the next foe's first attack comes late.",
+        "Every time garbage breaks, its ATK and DEF rise 8% for the battle (up to +40% each).",
+        "Once it has been out in a battle, it guards from the bench: it takes half of every overflow aimed at the creature out, and braces to take less.",
+        "Its chime gives warning: overflows do 30% less damage while it is out.",
+        "Each chain heals it 2% per link. Final form: once a run, a fainting party member is revived with 25% HP.",
+        "Blocks the foe resists hit it as hard as neutral blocks while it is out.",
+        "It commands the storm: while it is out, water and lightning blocks hit one stage harder. Resisted becomes neutral, neutral becomes super effective.",
+        "Every time it switches in, its ATK rises 15% for the battle (up to +60%). Keep it moving.",
+        "Overflows do 20% less damage. Once a battle, a hit that would knock it out leaves it at 1 HP instead.",
+        "Matches of 4 or more blocks deal +50% damage.",
+        "It eats garbage: every time garbage breaks, it heals 2% of its max HP.",
+        "Every overflow it takes hardens it: ATK rises 15% for the battle (up to +60%).",
+        "When it switches out, it leaves embers behind: the next match after the switch deals +50% damage.",
+        "It rides in on a wave: switching it in pushes the enemy's attack back by a quarter of its interval.",
+        "It slowly regrows while it is out: 1% of its max HP every 3 seconds.",
+        "It draws the foe's attacks: every 3rd enemy attack earns a B use (up to 2 earned uses a battle).",
+        "Living on the edge: while the top 3 rows of your stack hold blocks, its matches deal +50% damage.",
+        "Time slows around it: the enemy's attack gauge fills 10% slower while it is out.",
+        "It turns the foe's power back on it: blocks of the foe's own type are super effective against it.",
+        "After it takes an overflow, its next match deals +50% damage.",
+        "While its HP is above 75%, overflows do half damage.",
+        "It picks through the rubble: every 4th garbage break earns a B use (up to 2 earned uses a battle).",
+        "Wearing the foe's own face: blocks of the foe's type are resisted, doing 20% less damage to it.",
+        "Its gaze turns time to stone: every chain freezes the enemy's attack gauge for 1.5 seconds.",
+        "It hurls garbage at the foe: every garbage break deals damage of half its cells as blocks of its type.",
+        "Hitting it hurts: every overflow it takes also strikes the foe for the damage of 4 blocks.",
+        "The first time it comes out in a battle, overflows can't hurt it for 5 seconds. Every switch-in heals it 5%.",
+        "Chains heal the whole party, more for longer chains: 1% for x2, 3% for x3, 6% for x4 and so on.",
+        "Each B use left unspent after a battle adds 3% ATK for the rest of the run (up to +30%). Fainting drops half the hoard.",
+        "Every overflow it takes reinforces it: DEF rises 15% for the battle (up to +60%).",
+        "Once a battle, a chain of x3 or more calls down a meteor that hits the foe for the damage of 20 blocks.",
+        "Everyone feels at ease: while it is out, the creatures on the bench heal 1% every 3 seconds.",
+        "Nothing is super effective against it. Final form: the first type it clears against each foe becomes super effective.",
+        "While it is out its key winds a gift: +1 B use at 15 seconds, +2 at 40. Switching out hands it to the next creature (2 earned a battle at most)." };
 
     const char* const power_names[power_count] = {
         "Overgrowth", "Updraft", "Wash Away", "Surge", "Mind Shield", "Warm-Up", "Drain", "Plating", "Blessing",
@@ -84,17 +138,17 @@ namespace
         "Converts to the foe's weakness" };
 
     const char* const power_details[power_count] = {
-        "Then one more random block\nbeside the pair turns too.",
-        "The whole party's SPD rises\n10% (up to 30%): faster\nswitches and B charges.",
-        "The lowest garbage on your\nboard starts breaking.",
-        "Every match deals double\ndamage for 2 seconds.",
-        "The enemy's next attack\ndrops 30% less garbage.",
-        "The creature's ATK rises\n8% for the battle\n(up to 24%).",
-        "Saps 3% of the foe's max HP\nand heals the creature 3%.",
-        "The creature's DEF rises\n8% for the battle\n(up to 24%).",
-        "Every creature in the party\nheals 3% of its max HP.",
-        "The 2 blocks are marked:\nsuper effective against\nany foe, whatever its type.",
-        "The blocks become the type\nthat hits the foe hardest\ninstead of Colorless." };
+        "Then one more random block beside the pair turns too.",
+        "Party SPD +10% (up to 30%): faster switches and B charges.",
+        "The lowest garbage on your board starts breaking.",
+        "Every match deals double damage for 2 seconds.",
+        "The enemy's next attack drops 30% less garbage.",
+        "The creature's ATK rises 8% for the battle (up to 24%).",
+        "It saps 3% of the foe's max HP and heals 3%.",
+        "The creature's DEF rises 8% for the battle (up to 24%).",
+        "Every creature in the party heals 3% of its max HP.",
+        "Both are marked: super effective on any foe.",
+        "They take the type that hits this foe hardest." };
 
     constexpr int tier_percent[4] = { 0, 50, 75, 100 };
 
@@ -132,6 +186,11 @@ const char* trait_desc(int trait_id, int tier)
     }
 
     return trait_id > 0 && trait_id < trait::count ? trait_descs[trait_id] : "";
+}
+
+const char* trait_detail(int trait_id)
+{
+    return trait_id > 0 && trait_id < trait::count ? trait_details[trait_id] : "";
 }
 
 const char* power_name(int power_id)
@@ -301,6 +360,14 @@ void engine::set_member(int index, const fighter& f)
 
 void engine::switch_in(int index)
 {
+    // Wind-Up Gift: the gift wound up while it was out goes to the creature coming in
+    int gift = 0;
+    if(_trait(_active) == trait::wind_up_gift)
+    {
+        gift = (_gift_timer >= gift_small ? 1 : 0) + (_gift_timer >= gift_big ? 1 : 0);
+        _gift_timer = 0;
+    }
+
     // Ember Dust: the creature leaving powers up the next match
     if(_trait(_active) == trait::ember_dust)
     {
@@ -351,6 +418,23 @@ void engine::switch_in(int index)
     if(_has(trait::quick_draw))
     {
         st.quick_timer = 300;
+    }
+
+    // (through the same per-battle cap as Lightning Rod and Scavenge)
+    if(gift > 0 && _o.b_mode != b_off && _pool() >= 0)
+    {
+        int cap = (2 * _o.impact + 50) / 100;
+        int given = 0;
+        while(given < gift && _earned < cap)
+        {
+            ++_earned;
+            ++_pool();
+            ++given;
+        }
+        if(given > 0)
+        {
+            _toast(given == 1 ? "Wind-Up Gift! +1 B use" : "Wind-Up Gift! +2 B uses");
+        }
     }
 
     _apply_active();
@@ -968,6 +1052,17 @@ void engine::update()
     {
         _regen_timer = 0;
         _heal(_active, _eff(10, _active));
+    }
+
+    // Wind-Up Gift: the key turns while it stays out (15 s for one use, 40 s for two)
+    if(_has(trait::wind_up_gift) && _o.b_mode != b_off && _gift_timer < gift_big)
+    {
+        int before = _gift_timer;
+        _gift_timer += _eff(100, _active);
+        if((before < gift_small && _gift_timer >= gift_small) || _gift_timer >= gift_big)
+        {
+            _toast("The gift is wound up!");
+        }
     }
 
     // Good Company: the bench heals 1% every 3 seconds

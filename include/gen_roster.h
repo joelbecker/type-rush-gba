@@ -7,7 +7,7 @@
 namespace gen
 {
 
-    constexpr int species_count = 120;
+    constexpr int species_count = 121;
 
     constexpr species_info species[] = {
         { "Sproutle", ptype::grass, 50, 50, 55, 45, 1, { 1, -1 }, true,
@@ -250,6 +250,8 @@ namespace gen
           "A blank canvas of a lizard. It takes on the colours around it.", trait::chromeoflage },
         { "Chromeleon", ptype::colorless, 75, 90, 75, 85, 2, { -1, -1 }, false,
           "Shifts its colours to match its foe, leaving no weak spot to strike.", trait::chromeoflage },
+        { "Wrapsody", ptype::metal, 80, 70, 95, 70, 3, { -1, -1 }, false,
+          "A music box that walks on clockwork feet. The longer it plays, the bigger its gift.", trait::wind_up_gift },
     };
 
     // species ids in Puzdex order
@@ -264,6 +266,7 @@ namespace gen
         57, 58, 59, 98, 99, 100, 101, 102, 33, 34, 46, 35,
         103, 104, 105, 106, 107, 108, 36, 37, 38, 109, 110, 111,
         112, 113, 114, 115, 39, 40, 47, 41, 116, 117, 118, 119,
+        120,
     };
 
 }
