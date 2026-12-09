@@ -464,7 +464,7 @@ namespace ui
 
 bool abilities_shown()
 {
-    return S(set_traits) || S(set_b_power_mode) == ab::b_typed;
+    return S(set_traits) || S(set_b_power_mode) != ab::b_off;
 }
 
 void ability_info::show(int species, int x, int y, int pitch)
@@ -487,10 +487,10 @@ void ability_info::show(int species, int x, int y, int pitch)
         ++n;
     }
 
-    if(S(set_b_power_mode) == ab::b_typed)
+    if(S(set_b_power_mode) != ab::b_off)
     {
         int power = ab::power_of_type(si.type);
-        bn::string<48> name = "B power: ";
+        bn::string<48> name = "B convert: ";
         name.append(ab::power_name(power));
         _lines[n].set(x, y + n * pitch, name);
         ++n;

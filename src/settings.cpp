@@ -180,7 +180,7 @@ namespace
 
         if(id == set_b_power_mode)
         {
-            out = value == 0 ? "Off" : value == 1 ? "Convert" : "Typed";
+            out = value == 0 ? "Off" : "On";
             return;
         }
 

@@ -12,7 +12,8 @@
 // middle stage three quarters, a final form (including single-stage creatures) the full trait.
 // The "Trait impact %" setting scales every trait on top of that.
 //
-// B powers (typed mode) are one per type: instant when the charge fills, no aiming.
+// The B power is Convert: when the charge fills, the two blocks under the cursor become the
+// active creature's type. Each type adds one small bonus to the same press (Overgrowth, Updraft, ...).
 
 #include "board.h"
 #include "game_types.h"
@@ -20,22 +21,22 @@
 namespace ab
 {
 
-enum b_mode : int { b_off, b_convert, b_typed };
+enum b_mode : int { b_off, b_convert };
 
+// the type bonus of a convert, one per type (in type order)
 enum power : int
 {
-    power_graft,         // grass
-    power_scorch,        // fire
-    power_tide,          // water
-    power_overcharge,    // lightning
-    power_foresight,     // psychic
-    power_counter,       // fighting
-    power_shadow_steal,  // darkness
-    power_bulwark,       // metal
-    power_charm,         // fairy
-    power_roar,          // dragon
-    power_mimic,         // colorless
-    power_convert,       // convert mode (the original power)
+    power_overgrowth,     // grass: one more block next to the pair
+    power_updraft,        // fire: the party's SPD up
+    power_wash_away,      // water: the lowest garbage breaks
+    power_surge,          // lightning: double damage for a moment
+    power_mind_shield,    // psychic: the next enemy attack is smaller
+    power_warm_up,        // fighting: ATK up
+    power_drain,          // darkness: damage the foe, heal as much
+    power_plating,        // metal: DEF up
+    power_blessing,       // fairy: the whole party heals
+    power_dragons_might,  // dragon: the converted blocks are super effective on any foe
+    power_adapt,          // colorless: converts to the type that hits the foe hardest
     power_count
 };
 
@@ -71,7 +72,8 @@ int power_of_type(int type);
 const char* trait_name(int trait_id);
 const char* trait_desc(int trait_id, int tier);
 const char* power_name(int power_id);
-const char* power_desc(int power_id);
+const char* power_desc(int power_id);          // one line
+const char* power_detail(int power_id);        // a few lines for the TypeDex ('\n' between them)
 
 // extra heal after a won battle (percent of max HP), from Victory Bloom
 int win_heal_bonus(int species, const options& o);
@@ -128,7 +130,8 @@ public:
     // B power
     int b_uses_left() const { return _pool(); }   // the active creature's (or the party's) uses, -1: no limit
     bool b_enabled() const { return _o.b_mode != b_off && _pool() != 0; }
-    int b_power() const;                        // the active creature's power (power_convert in convert mode)
+    int b_power() const;                        // the active creature's convert bonus (power_of_type)
+    int convert_type() const;                   // the type a convert turns blocks into now
     bool fire_b();                              // true if it did something (a use is spent)
 
     // ability damage dealt straight to the enemy since the last call (thundercloud, counter)
@@ -162,6 +165,8 @@ private:
         bool dead_weight_used = false;
         int quick_timer = 0;
         int hoard = 0;
+        int b_atk = 0;      // Warm-Up: ATK percent from converts
+        int b_def = 0;      // Plating: DEF percent from converts
     };
 
     options _o;
@@ -192,8 +197,8 @@ private:
     int _fired[max_members] = {};
     int _overcharge = 0;
     int _freeze = 0;
-    bool _counter_ready = false;
-    int _shield = 0;      // Bulwark: overflows it still blocks
+    int _spd_pct = 0;     // Updraft: the party's SPD bonus, percent
+    bool _shrink_next = false;   // Mind Shield: the next enemy attack is smaller
     int _cloud = 0;
     int _bonus_damage = 0;
     int _sequence = 0;
@@ -220,7 +225,7 @@ private:
     void _reset_dynamic();
     void _earn_use(int& meter, int step, const char* text);
     int _blocks_damage(int blocks) const;
-    bool _fire(int power_id, int own);
+    void _convert_bonus(int power_id, int own);
 };
 
 }

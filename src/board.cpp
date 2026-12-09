@@ -111,16 +111,17 @@ void board::debug_clear()
     }
 }
 
-int board::convert_cursor(int type)
+int board::convert_cursor(int type, bool might)
 {
     int changed = 0;
 
     for(int x = _cursor_x; x <= _cursor_x + 1; ++x)
     {
         cell& c = _cells[_cursor_y][x];
-        if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type != type)
+        if(c.kind == cell_kind::block && c.state == cell_state::idle && (c.type != type || (might && ! c.might)))
         {
             c.type = uint8_t(type);
+            c.might = might;
             ++changed;
         }
     }
@@ -128,63 +129,30 @@ int board::convert_cursor(int type)
     return changed;
 }
 
-bool board::convert_cell(int x, int y, int type)
+int board::convert_beside_cursor(int type)
 {
-    cell& c = _cells[y][x];
-    if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type != type)
-    {
-        c.type = uint8_t(type);
-        return true;
-    }
-
-    return false;
-}
-
-void board::add_stop(int frames)
-{
-    if(frames > _stop)
-    {
-        _stop = frames > 600 ? 600 : frames;
-    }
-}
-
-int board::break_all_garbage()
-{
+    // the cells around the pair: left and right of it, and above and below each half
+    constexpr int max_spots = 6;
+    int xs[max_spots];
+    int ys[max_spots];
     int n = 0;
+    const int around[max_spots][2] = { { -1, 0 }, { 2, 0 }, { 0, -1 }, { 1, -1 }, { 0, 1 }, { 1, 1 } };
 
-    for(int i = 0; i < max_pieces; ++i)
+    for(const auto& d : around)
     {
-        if(_pieces[i].active && _pieces[i].state == gb_state::idle)
+        int x = _cursor_x + d[0];
+        int y = _cursor_y + d[1];
+        if(x < 0 || x >= cols || y < hid || y >= rows)
         {
-            _trigger_garbage(i);
-            ++n;
+            continue;
         }
-    }
 
-    return n;
-}
-
-int board::force_clear(int type)
-{
-    // the blocks clear like one match (no chain), with the usual pop timing and events
-    int n = 0;
-    int ex = 0;
-    int ey = rows;
-
-    for(int y = hid; y < rows; ++y)
-    {
-        for(int x = 0; x < cols; ++x)
+        const cell& c = _cells[y][x];
+        if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type != type)
         {
-            const cell& c = _cells[y][x];
-            if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type == type)
-            {
-                ++n;
-                if(y < ey)
-                {
-                    ey = y;
-                    ex = x;
-                }
-            }
+            xs[n] = x;
+            ys[n] = y;
+            ++n;
         }
     }
 
@@ -193,36 +161,43 @@ int board::force_clear(int type)
         return 0;
     }
 
-    board_event& e = _push_event(event_kind::match);
-    e.total = n;
-    e.chain = 1;
-    e.x = ex;
-    e.y = ey;
-    e.group = ++_group;
-    int end_at = flash_frames + face_frames + n * pop_frames;
-    int i = 0;
+    int pick = rand_range(n);
+    return convert_cell(xs[pick], ys[pick], type) ? 1 : 0;
+}
 
-    for(int y = hid; y < rows; ++y)
+int board::break_lowest_garbage()
+{
+    int best = -1;
+
+    for(int i = 0; i < max_pieces; ++i)
     {
-        for(int x = 0; x < cols; ++x)
+        const garbage_piece& p = _pieces[i];
+        if(p.active && p.state == gb_state::idle && (best < 0 || p.y + p.h > _pieces[best].y + _pieces[best].h))
         {
-            cell& c = _cells[y][x];
-            if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type == type)
-            {
-                ++e.counts[c.type];
-                c.state = cell_state::clear;
-                c.timer = 0;
-                c.pop_at = int16_t(flash_frames + face_frames + (i + 1) * pop_frames);
-                c.end_at = int16_t(end_at);
-                c.chain = false;
-                c.group = uint8_t(e.group);
-                ++i;
-            }
+            best = i;
         }
     }
 
-    add_stop(60);
-    return n;
+    if(best < 0)
+    {
+        return 0;
+    }
+
+    _trigger_garbage(best);
+    return 1;
+}
+
+bool board::convert_cell(int x, int y, int type)
+{
+    cell& c = _cells[y][x];
+    if(c.kind == cell_kind::block && c.state == cell_state::idle && c.type != type)
+    {
+        c.type = uint8_t(type);
+        c.might = false;
+        return true;
+    }
+
+    return false;
 }
 
 void board::debug_set(int x, int y, int type)
@@ -259,6 +234,10 @@ board_event& board::_push_event(event_kind kind)
     board_event& e = _events[index];
     e.kind = kind;
     for(uint8_t& c : e.counts)
+    {
+        c = 0;
+    }
+    for(uint8_t& c : e.might)
     {
         c = 0;
     }
@@ -796,6 +775,7 @@ void board::_detect_matches()
             {
                 cell& c = _cells[y][x];
                 ++e.counts[c.type];
+                e.might[c.type] += c.might ? 1 : 0;
                 c.state = cell_state::clear;
                 c.timer = 0;
                 c.pop_at = int16_t(flash_frames + face_frames + (i + 1) * pop_frames);
@@ -959,12 +939,7 @@ void board::_convert_garbage(int gid)
         }
 
         // abilities: some of the garbage breaks into the player's type
-        if(own_garbage_cells > 0)
-        {
-            t = active_type;
-            --own_garbage_cells;
-        }
-        else if(own_garbage_percent > 0 && rand_range(100) < own_garbage_percent)
+        if(own_garbage_percent > 0 && rand_range(100) < own_garbage_percent)
         {
             t = active_type;
         }

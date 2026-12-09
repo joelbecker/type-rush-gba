@@ -26,6 +26,7 @@ struct cell
     int16_t pop_at = 0;       // clear: frame at which this block pops
     int16_t end_at = 0;       // clear: frame at which the whole group vanishes
     uint8_t group = 0;        // clear: match group id (links pops to their match)
+    bool might = false;       // Dragon's Might: super effective against any foe
 };
 
 struct garbage_piece
@@ -58,6 +59,7 @@ struct board_event
     uint8_t cell_x[max_cells];
     uint8_t cell_y[max_cells];
     uint8_t cell_type[max_cells];
+    uint8_t might[ptype::count];    // match: blocks per type marked by Dragon's Might
 };
 
 struct board_input
@@ -101,7 +103,6 @@ public:
 
     // ability hooks (all off by default; see abilities.h)
     int own_garbage_percent = 0;  // broken garbage: chance a cell becomes active_type
-    int own_garbage_cells = 0;    // broken garbage: the next N cells become active_type
     int extra_break_percent = 0;  // broken garbage: chance a second row breaks at once
 
     void init(uint32_t seed, int start_blocks);
@@ -111,14 +112,14 @@ public:
     // garbage
     bool queue_garbage(int w, int h);
 
-    // power: turns the idle blocks under the cursor into the given type; returns how many changed
-    int convert_cursor(int type);
+    // B power: turns the idle blocks under the cursor into the given type; returns how many changed.
+    // might marks them for Dragon's Might.
+    int convert_cursor(int type, bool might = false);
+    int convert_beside_cursor(int type);        // one random idle block next to the cursor pair (Overgrowth)
+    int break_lowest_garbage();                 // the lowest idle garbage piece starts breaking (Wash Away)
 
     // ability hooks
     bool convert_cell(int x, int y, int type);   // an idle block becomes the given type
-    void add_stop(int frames);                  // pauses the rise (as a combo does)
-    int break_all_garbage();                    // every idle garbage piece starts breaking
-    int force_clear(int type);                  // every idle block of a type clears as one match
 
     // queries
     const cell& at(int x, int y) const { return _cells[y][x]; }

@@ -38,7 +38,7 @@ namespace
         "Overflows hurt less",
         "Chains heal",
         "Resisted blocks hit harder",
-        "Enemy garbage comes narrower",
+        "Water, Lightning hit 1 stage harder",
         "Each switch-in raises ATK",
         "Softer overflows, survives a lethal",
         "Matches of 4+ blocks deal +50%",
@@ -67,22 +67,34 @@ namespace
         "Nothing is super effective on it" };
 
     const char* const power_names[power_count] = {
-        "Graft", "Scorch", "Tide", "Overcharge", "Foresight", "Counter", "Shadow Steal", "Bulwark", "Charm",
-        "Roar", "Mimic", "Convert" };
+        "Overgrowth", "Updraft", "Wash Away", "Surge", "Mind Shield", "Warm-Up", "Drain", "Plating", "Blessing",
+        "Dragon's Might", "Adapt" };
 
     const char* const power_descs[power_count] = {
-        "Your weakest blocks become yours",
-        "Your type fills the bottom row",
-        "All garbage starts breaking",
-        "Double damage for 6 seconds",
-        "Freezes attacks and the stack",
-        "Throws back the next attack",
-        "Next garbage breaks into yours",
-        "Blocks the next 2 overflows",
-        "Resets enemy attack, heals 15%",
-        "Clears every block of your type",
-        "Uses the enemy type's power",
-        "Turns the 2 blocks at the cursor" };
+        "Converts 1 more block beside it",
+        "Party SPD +10% (max +30%)",
+        "The lowest garbage breaks",
+        "Double damage for 2 seconds",
+        "Next enemy attack 30% smaller",
+        "ATK +8% (max +24%)",
+        "Drains 3% of the foe's HP",
+        "DEF +8% (max +24%)",
+        "Heals the whole party 3%",
+        "Converted blocks are super",
+        "Converts to the foe's weakness" };
+
+    const char* const power_details[power_count] = {
+        "Then one more random block\nbeside the pair turns too.",
+        "The whole party's SPD rises\n10% (up to 30%): faster\nswitches and B charges.",
+        "The lowest garbage on your\nboard starts breaking.",
+        "Every match deals double\ndamage for 2 seconds.",
+        "The enemy's next attack\ndrops 30% less garbage.",
+        "The creature's ATK rises\n8% for the battle\n(up to 24%).",
+        "Saps 3% of the foe's max HP\nand heals the creature 3%.",
+        "The creature's DEF rises\n8% for the battle\n(up to 24%).",
+        "Every creature in the party\nheals 3% of its max HP.",
+        "The 2 blocks are marked:\nsuper effective against\nany foe, whatever its type.",
+        "The blocks become the type\nthat hits the foe hardest\ninstead of Colorless." };
 
     constexpr int tier_percent[4] = { 0, 50, 75, 100 };
 
@@ -97,7 +109,7 @@ int tier_of(int species)
 
 int power_of_type(int type)
 {
-    return type >= 0 && type < ptype::count ? type : power_convert;   // the enum follows the type order
+    return type >= 0 && type < ptype::count ? type : power_adapt;   // the enum follows the type order
 }
 
 const char* trait_name(int trait_id)
@@ -114,7 +126,6 @@ const char* trait_desc(int trait_id, int tier)
         case trait::soothing_bloom: return "4+ combos push attacks back, heal";
         case trait::flurry: return "Chains: ATK up. One-hit KO: Lv up";
         case trait::healing_light: return "Chains heal. Auto-revives once a run";
-        case trait::storm_wings: return "Narrower, slower enemy attacks";
         case trait::chromeoflage: return "No weakness; 1st type cleared: super";
         default: break;
         }
@@ -131,6 +142,11 @@ const char* power_name(int power_id)
 const char* power_desc(int power_id)
 {
     return power_id >= 0 && power_id < power_count ? power_descs[power_id] : "";
+}
+
+const char* power_detail(int power_id)
+{
+    return power_id >= 0 && power_id < power_count ? power_details[power_id] : "";
 }
 
 int win_heal_bonus(int species, const options& o)
@@ -263,12 +279,6 @@ int engine::set_enemy(const fighter& enemy, int* gauge, int period)
     _first_sequence = -1;
     _one_go = true;
 
-    // Storm Wings (final form): slower enemy attacks
-    if(_has(trait::storm_wings) && _tier(_active) >= 3)
-    {
-        period += (period * _eff(5, _active)) / 100;
-    }
-
     _period = period;
 
     // Light Fingers: the foe after a knockout starts slow
@@ -353,6 +363,12 @@ int engine::switch_need(int base) const
         base = (base * (100 - _eff(50, _active))) / 100;
     }
 
+    // Updraft: the party's SPD bonus shortens every charge
+    if(_spd_pct > 0)
+    {
+        base = (base * 100) / (100 + _spd_pct);
+    }
+
     return base < 1 ? 1 : base;
 }
 
@@ -360,7 +376,7 @@ int engine::switch_need(int base) const
 int engine::_raw_damage(const pz::board_event& e, int atk_pct) const
 {
     const fighter& p = _p();
-    int atk = (p.atk * (100 + atk_pct + _state[_active].hoard)) / 100;
+    int atk = (p.atk * (100 + atk_pct + _state[_active].hoard + _state[_active].b_atk)) / 100;
     int def = _enemy.def > 0 ? _enemy.def : 1;
     int lf = level_factor(p.level);
     int mischief = _has(trait::mischief) ? _eff(100, _active) : 0;
@@ -380,8 +396,11 @@ int engine::_raw_damage(const pz::board_event& e, int atk_pct) const
             eff += ((100 - eff) * mischief) / 100;
         }
 
-        int d = (lf * 20 * n * atk * 100) / (def * 50);
-        d = (d * eff) / 100;
+        // Dragon's Might: marked blocks are super effective against any foe
+        int marked = e.might[t] < n ? e.might[t] : n;
+        int might_eff = eff < 200 ? 200 : eff;
+        int d = (lf * 20 * atk * 100) / (def * 50);
+        d = (d * ((n - marked) * eff + marked * might_eff)) / 100;
 
         if(t == p.type)
         {
@@ -702,7 +721,7 @@ int engine::overflow_preview(const pz::board_event& e) const
     const fighter& p = _p();
     const member_state& st = _state[_active];
     int atk = _enemy.atk;
-    int def = (p.def * (100 + st.def_pct)) / 100;
+    int def = (p.def * (100 + st.def_pct + st.b_def)) / 100;
     if(def < 1) def = 1;
     int lf = level_factor(_enemy.level);
     int total = 0;
@@ -741,13 +760,6 @@ int engine::overflow_damage(const pz::board_event& e)
     int total = overflow_preview(e);
     if(total == 0)
     {
-        return 0;
-    }
-
-    if(_shield)
-    {
-        --_shield;
-        _toast("Bulwark held!");
         return 0;
     }
 
@@ -848,13 +860,16 @@ int engine::overflow_damage(const pz::board_event& e)
 
 bool engine::on_enemy_attack(int& w, int& h)
 {
-    if(_counter_ready)
+    // Mind Shield: the attack drops 30% less garbage
+    if(_shrink_next)
     {
-        _counter_ready = false;
-        _bonus_damage += _blocks_damage(w * h);
-        _one_go = false;
-        _toast("Counter!");
-        return false;
+        _shrink_next = false;
+        int want = (w * h * 70 + 50) / 100;
+        while(w > 1 && w * h > want)
+        {
+            --w;
+        }
+        _toast("Mind Shield!");
     }
 
     if(! _o.traits)
@@ -879,12 +894,6 @@ bool engine::on_enemy_attack(int& w, int& h)
         _earn_use(_rod, _eff(34, _active), "Lightning Rod! +1 B use");
     }
 
-    if(_has(trait::storm_wings) && w > 2 && _rand(100) < _eff(40, _active))
-    {
-        --w;
-    }
-
-    (void) h;
     return true;
 }
 
@@ -1044,6 +1053,12 @@ int engine::attack_eff(int t) const
         e = 200;
     }
 
+    // Storm Wings: water and lightning blocks hit one stage harder (resisted to neutral, neutral to super)
+    if(_has(trait::storm_wings) && (t == ptype::water || t == ptype::lightning) && e < 200)
+    {
+        e *= 2;
+    }
+
     return e;
 }
 
@@ -1097,12 +1112,31 @@ int engine::hoard_gain(int i) const
 
 int engine::b_power() const
 {
-    if(_o.b_mode == b_typed)
+    return power_of_type(_p().type);
+}
+
+int engine::convert_type() const
+{
+    int own = _p().type;
+    if(b_power() != power_adapt)
     {
-        return power_of_type(_p().type);
+        return own;
     }
 
-    return power_convert;
+    // Adapt: the type whose blocks hit this foe hardest (its own type keeps its 1.5x)
+    int best = own;
+    int best_value = attack_eff(own) * 150;
+    for(int t = 0; t < ptype::count; ++t)
+    {
+        int value = attack_eff(t) * (t == own ? 150 : 100);
+        if(value > best_value)
+        {
+            best = t;
+            best_value = value;
+        }
+    }
+
+    return best;
 }
 
 bool engine::fire_b()
@@ -1112,112 +1146,81 @@ bool engine::fire_b()
         return false;
     }
 
-    int own = _p().type;
-    bool done = _o.b_mode == b_convert ? _board->convert_cursor(own) > 0 : _fire(power_of_type(own), own);
-
-    if(done)
+    int power = b_power();
+    if(_board->convert_cursor(convert_type(), power == power_dragons_might) == 0)
     {
-        ++_fired[_active];
+        return false;
     }
 
-    if(done && _pool() > 0)
+    _convert_bonus(power, _p().type);
+    ++_fired[_active];
+
+    if(_pool() > 0)
     {
         --_pool();
     }
 
-    return done;
+    return true;
 }
 
-bool engine::_fire(int power_id, int own)
+void engine::_convert_bonus(int power_id, int own)
 {
+    member_state& st = _state[_active];
+
     switch(power_id)
     {
 
-    case power_graft:
-    {
-        // the blocks that do the least against this foe become your type
-        int want = 4;
-        int done = 0;
-        for(int pass = 0; pass < 3 && done < want; ++pass)
+    case power_overgrowth:
+        _board->convert_beside_cursor(own);
+        break;
+
+    case power_updraft:
+        _spd_pct = _spd_pct + 10 > 30 ? 30 : _spd_pct + 10;
+        break;
+
+    case power_wash_away:
+        _board->break_lowest_garbage();
+        break;
+
+    case power_surge:
+        _overcharge = 120;
+        break;
+
+    case power_mind_shield:
+        _shrink_next = true;
+        break;
+
+    case power_warm_up:
+        if(st.b_atk < 24)
         {
-            int limit = pass == 0 ? 50 : pass == 1 ? 100 : 200;
-            for(int y = pz::board::hid; y < pz::board::rows && done < want; ++y)
-            {
-                for(int x = 0; x < pz::board::cols && done < want; ++x)
-                {
-                    const pz::cell& c = _board->at(x, y);
-                    if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::idle && c.type != own &&
-                       _chart(c.type, _enemy.type) <= limit)
-                    {
-                        done += _board->convert_cell(x, y, own) ? 1 : 0;
-                    }
-                }
-            }
+            st.b_atk += 8;
         }
-        return done > 0;
+        break;
+
+    case power_drain:
+    {
+        int d = (_enemy.max_hp * 3) / 100;
+        _bonus_damage += d < 1 ? 1 : d;
+        _heal(_active, 30);
+        break;
     }
 
-    case power_scorch:
-    {
-        bool any = false;
-        for(int x = 0; x < pz::board::cols; ++x)
+    case power_plating:
+        if(st.b_def < 24)
         {
-            any = _board->convert_cell(x, pz::board::rows - 1, own) || any;
+            st.b_def += 8;
         }
-        return any;
-    }
+        break;
 
-    case power_tide:
-        return _board->break_all_garbage() > 0;
-
-    case power_overcharge:
-        _overcharge = 360;
-        return true;
-
-    case power_foresight:
-        _freeze = 480;
-        _board->add_stop(480);
-        return true;
-
-    case power_counter:
-        if(_counter_ready)
+    case power_blessing:
+        for(int i = 0; i < _count; ++i)
         {
-            return false;
+            _heal(i, 30);
         }
-        _counter_ready = true;
-        return true;
+        break;
 
-    case power_shadow_steal:
-        _board->own_garbage_cells += 12;
-        return true;
-
-    case power_bulwark:
-        if(_shield)
-        {
-            return false;
-        }
-        _shield = 2;
-        return true;
-
-    case power_charm:
-        if(_gauge)
-        {
-            *_gauge = 0;
-        }
-        _heal(_active, 150);
-        return true;
-
-    case power_roar:
-        return _board->force_clear(own) > 0;
-
-    case power_mimic:
-    {
-        int copied = power_of_type(_enemy.type);
-        return _fire(copied == power_mimic ? power_graft : copied, own);
-    }
-
-    default:
-        return _board->convert_cursor(own) > 0;
+    default:   // Dragon's Might and Adapt work through the convert itself
+        break;
     }
 }
 

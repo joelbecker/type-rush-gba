@@ -41,7 +41,7 @@
 //   --chip PCT       every enemy attack also deals PCT% of its garbage's overflow damage
 // Abilities (src/abilities.cpp, the same engine as the game):
 //   --traits 0|1     line traits (default 0)       --impact PCT   trait impact % (default 100)
-//   --bmode 0|1|2    B power off / convert (default) / typed
+//   --bmode 0|1      B power off / on (convert + type bonus, default)
 //   --party 1|2      a second copy of the creature on the bench (it switches in when the first
 //                    is hurt or faints)               --rotate SECS  also switch every SECS when safe
 //   --foes N         the trainer brings N copies of the enemy, one after another (default 1)
@@ -406,7 +406,8 @@ struct battle_sim
     {
         move best;
         best.value = -1;
-        int own = p.si().type;
+        int own = eng.convert_type();
+        bool might = eng.b_power() == ab::power_dragons_might;
         int height = board.stack_height();
         pz::board idle = board;
         int base = play_out(idle, height);
@@ -430,7 +431,7 @@ struct battle_sim
 
                 pz::board copy = board;
                 copy.debug_set_cursor(x, y);
-                copy.convert_cursor(own);
+                copy.convert_cursor(own, might);
                 int v = play_out(copy, height) - base + gain / 2;
                 if(v < 0) v = 0;
                 if(v > best.value)
@@ -485,38 +486,10 @@ struct battle_sim
         ++switches;
     }
 
-    // B power: should the bot start charging now? (typed powers have their own moments)
-    bool want_b(int power, bool danger, int height, bool idle_board) const
+    // B power: should the bot start charging now? (when there is nothing better to do)
+    bool want_b(int, bool danger, int, bool idle_board) const
     {
-        switch(power)
-        {
-        // never while in danger: holding B locks the board (a human lets go there too)
-        case ab::power_bulwark:  return height >= pz::board::vis - 5 && ! danger;
-        case ab::power_counter:  return gauge * 2 > period && ! danger;
-        case ab::power_foresight: return (gauge * 10 > period * 6 || height >= pz::board::vis - 5) && ! danger;
-        case ab::power_charm:    return (gauge * 10 > period * 7 || php[active] * 2 < p.max_hp()) && ! danger;
-        case ab::power_tide:     return garbage_cells(board) >= 6 && ! danger;
-        case ab::power_shadow_steal: return garbage_cells(board) >= 6 && ! danger;
-        case ab::power_overcharge: return clearing(board) && board.chain_count() > 1;
-        case ab::power_roar:
-        {
-            int n = 0;
-            for(int y = pz::board::hid; y < pz::board::rows; ++y)
-                for(int x = 0; x < pz::board::cols; ++x)
-                {
-                    const pz::cell& c = board.at(x, y);
-                    if(c.kind == pz::cell_kind::block && c.state == pz::cell_state::idle && c.type == p.si().type) ++n;
-                }
-            return n >= 5 && ! danger;
-        }
-        case ab::power_mimic:
-        {
-            int copied = ab::power_of_type(en.si().type);
-            return want_b(copied == ab::power_mimic ? ab::power_graft : copied, danger, height, idle_board);
-        }
-        default:   // graft, scorch, convert: when there is nothing better to do
-            return idle_board && ! danger;
-        }
+        return idle_board && ! danger;
     }
 
     void run(uint32_t seed)
@@ -636,7 +609,6 @@ struct battle_sim
                 if(charge >= (switch_need() * convert_pct) / 100)
                 {
                     bool fire = true;
-                    if(power == ab::power_convert)
                     {
                         move m = best_convert();
                         fire = m.value >= 0;
@@ -645,7 +617,7 @@ struct battle_sim
                     if(fire && eng.fire_b())
                     {
                         ++b_used;
-                        if(power == ab::power_convert) converted += 2;
+                        converted += 2;
                     }
                     // fired, or nothing to do with it right now: let go of B
                     charging = false;
@@ -706,15 +678,6 @@ struct battle_sim
 
                     raising = m.value <= 0 && height < pz::board::vis - 3;
                 }
-            }
-
-            // powers that want a moment rather than an idle board start charging as soon as it comes
-            if(cfg.convert && eng.b_enabled() && ! charging && ! pending && switch_charge < 0 && power != ab::power_convert &&
-               power != ab::power_graft && power != ab::power_scorch && power != ab::power_roar &&
-               want_b(power, danger, height, false))
-            {
-                charging = true;
-                charge = 0;
             }
 
             if(cfg.convert >= 2 && eng.b_enabled() && ! charging && ! pending && switch_charge < 0 && clearing(board) && ! danger)

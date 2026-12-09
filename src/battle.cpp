@@ -252,6 +252,12 @@ private:
     {
         return _ab.attack_eff(type) < 100 ? variant_resisted : 0;
     }
+
+    // a block marked by Dragon's Might is super effective, so it is never drawn resisted
+    int _cell_variant(const pz::cell& c) const
+    {
+        return c.might ? 0 : _block_variant(c.type);
+    }
     static int _party_x(int i) { return 236 - g_run.party_count * 11 + i * 11; }
     const species_info& active_species() { return species_of(active().species); }
 
@@ -640,7 +646,7 @@ void battle::_render_board()
                     }
                     else if(c.timer < pz::board::flash_frames)
                     {
-                        m.set_block(x, by, c.type, flash_on ? variant_flash : _block_variant(c.type), false);
+                        m.set_block(x, by, c.type, flash_on ? variant_flash : _cell_variant(c), false);
                     }
                     else
                     {
@@ -649,7 +655,7 @@ void battle::_render_board()
                 }
                 else
                 {
-                    m.set_block(x, by, c.type, _block_variant(c.type), false);
+                    m.set_block(x, by, c.type, _cell_variant(c), false);
                 }
             }
             else
@@ -907,7 +913,7 @@ void battle::_render_swaps()
                 int py = 16 * (y - pz::board::hid + 1) - off;
 
                 // frame 1 of the block sprite is the inverted (resisted) look, as on the board
-                int frame = _block_variant(c.type) == variant_resisted ? 1 : 0;
+                int frame = _cell_variant(c) == variant_resisted ? 1 : 0;
                 int key = c.type * 2 + frame;
 
                 if(! _swap_sprites[used] || _swap_types[used] != key)
@@ -1613,8 +1619,8 @@ bool battle::_update_switch()
     return true;
 }
 
-// B (held): charges the B power. Convert mode turns the two blocks under the cursor into your
-// type; typed mode fires the active creature's type power. Takes set_convert_time % of the switch
+// B (held): charges the B power: the two blocks under the cursor turn into your type, plus a
+// small bonus that depends on the type. Takes set_convert_time % of the switch
 // time. A full charge waits (held) until the power can do something. Returns true while charging.
 bool battle::_update_convert(bool switching)
 {
@@ -1661,23 +1667,16 @@ bool battle::_update_convert(bool switching)
 
         if(_ab.fire_b())
         {
-            if(power == ab::power_convert)
+            for(int i = 0; i < 2; ++i)
             {
-                for(int i = 0; i < 2; ++i)
-                {
-                    int x, y;
-                    _cell_center(_board.cursor_x() + i, _board.cursor_y(), x, y);
-                    _spark(x, y, spark_puff);
-                }
-                _show_toast("Converted!");
+                int x, y;
+                _cell_center(_board.cursor_x() + i, _board.cursor_y(), x, y);
+                _spark(x, y, spark_puff);
             }
-            else
-            {
-                bn::string<24> text = ab::power_name(power);
-                text.append("!");
-                _show_toast(text);
-                _player_sprite.flash(12);
-            }
+
+            bn::string<24> text = ab::power_name(power);
+            text.append("!");
+            _show_toast(text);
 
             _convert_charge = 0;
             _charge_bar.set_visible(false);
